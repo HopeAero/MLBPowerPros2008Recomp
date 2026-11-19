@@ -21,6 +21,8 @@ constexpr uint32_t kDrillListAsk = 0x80A37330;
 constexpr uint8_t kPitcher = 1;
 bool g_inPractice, g_drillOpen, g_practiceBatter, g_practiceSet;
 uint32_t g_drillList;
+constexpr uint32_t kShopPracticeAsk = 0x80A3F8B4, kShopManualAsk = 0x80A3FE00;
+bool g_shopBuilding, g_shopBuildBatter;
 namespace Memory { uint8_t Read8(uint32_t) { return creating; } }
 template<uint32_t address> void InvokeDirectCpu(CpuContext* ctx) {
     if constexpr (address == 0x80A2F738) ctx->gpr[3] = 0x81234560;
@@ -46,6 +48,10 @@ LifeTwo LifeAbility(CpuContext*) {   // a pitcher bats at `second`; a hitter at 
     return a;
 }
 bool Batter() { return batter; }
+enum class Role : uint8_t { TwoWay = 0, Batter = 1, Pitcher = 2 };
+Role LifeRole() { return Role::TwoWay; }
+constexpr uint32_t kDayPlanAsk = 0x80A3D22C;
+void LifePlaysRestDay(CpuContext*) {}
 }
 '''
 cases = r'''
@@ -78,8 +84,11 @@ int main() {
     if (!check(false, 1, 9, true, true, 0)) return 1;
     g_creationBatter = false;
     ctx.lr = kDrillListAsk; ctx.gpr[31] = 0x81234000;
-    if (!check(false, 1, 9, true, true, 0)) return 1;
+    if (!check(false, 1, 9, true, true, 1)) return 1;          // a pitcher starts with pitcher drills
     if (!g_inPractice || !g_drillOpen || g_drillList != 0x81234000) return 1;
+    // Any MLB Life player, two-way or not: the list follows the drills X picked.
+    g_practiceBatter = true;
+    if (!check(false, 1, 0, false, true, 0)) return 1;         // a pitcher who cannot bat, batter drills
     // A two-way hitter (RF, P aptitude 3): batter drills to start with, then his role decides.
     g_practiceSet = false, g_practiceBatter = false, pAptitude = 3;
     if (!check(false, 9, 0, true, true, 0)) return 1;
@@ -89,6 +98,12 @@ int main() {
     if (!check(false, 9, 0, true, true, 0)) return 1;          // a day he only hit
     pAptitude = 2;                                             // no arm: always the hitter he is
     if (!check(false, 9, 0, false, true, 0)) return 1;
+    // The shop building its other list: the list's role, whatever the day's.
+    g_shopBuilding = true, g_shopBuildBatter = false, ctx.lr = kShopPracticeAsk;
+    if (!check(false, 9, 0, true, true, 1)) return 1;
+    g_shopBuildBatter = true, ctx.lr = kShopManualAsk;
+    if (!check(false, 1, 0, false, true, 0)) return 1;
+    g_shopBuilding = false;
 }
 '''
 compiler = shutil.which("clang++") or str(
@@ -98,4 +113,4 @@ with tempfile.TemporaryDirectory(prefix="two-way-creation-") as tmp:
     cpp.write_text(harness + hook + cases)
     subprocess.run([compiler, "-std=c++17", str(cpp), "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
-print("PASS: creation keeps the main position; career and drill roles still switch")
+print("PASS: creation keeps the main position; career, drill and shop roles still switch")

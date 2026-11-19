@@ -2,6 +2,13 @@
 
 Estado para la próxima sesión o IA. Se sobrescribe al cerrar cada tanda de trabajo; el historial está en `git log -p docs/traspaso.md`. Las secciones de abajo son notas por fase de sesiones anteriores.
 
+## MLB Life de dos vías: tienda, Practice Alone y regla de bate (19 de noviembre de 2026)
+
+- **Hecho y probado en el juego** (parche `wiicompiled-two-way-player`, notas en `docs/ingenieria-inversa.md` / `docs/en/reverse-engineering.md`): tienda con dos listas y X (pitcher/bateador), «X Change» en la barra; Practice Alone pregunta Batting/Pitching al rol «Two-way»; un jugador que no es de dos vías ve la tienda y Practice Alone originales. Arreglo de la regla de bate: contacto/poder se leen con `0x8057BDC0` / `0x8057BDB4` del registro empaquetado (antes `+0x72/+0x73`, que ahí son otros bits: casi todo pitcher de MLB Life salía de dos vías).
+- **Pendiente (mañana):** comprobar que un material de práctica comprado se usa en Practice Alone con el rol elegido. Tras comprar el Tube, ni el juego original ni el nuestro muestran efecto: el ítem no aparece en las listas que lee la práctica (`0x80A3E440`: lista de casa `[0x8104B5C0] + 22404`, 8 × 4 bytes, si `0x809F1630`; huecos desde el 5 en `+ 22368`). Falta ver cómo pasa un ítem «guardado en casa» a esas listas (¿IMPORTANT ITEMS?). Filtro `0x80A3E50C`: ítems 124–130 solo si no es pitcher (`0x80A2F88C`, que ya responde por el rol elegido). Todd (partida `local/analysis/twoway-rest`) tiene 5 ítems en la lista de casa: buen punto de partida.
+- **Sondas:** `boot.sh` / `boot2.sh` / `shot.sh` en el scratchpad de la sesión (NAND de `twoway-rest` o copia de `analysis/arrange/nand`, slot 2 = S. Ohtani día 305 con FREE ACTION). Para un jugador no de dos vías en RAM: registro `0x90DCC864` (id `0x2348`), `poke:90DCC8CC:54153620 poke:90DCC8D0:10DA6506`. Ojo: los tests de dos vías leen el **parche**, no el árbol: regenerar el parche antes de correrlos.
+- Sin publicar; rama `release-0.1.8`.
+
 ## Actualizaciones desde el launcher (14 de noviembre de 2026; Claude, plan por tareas)
 
 - **Diseño y plan:** `docs/superpowers/specs/2026-11-11-launcher-updates-design.md`, `docs/superpowers/plans/2026-11-14-launcher-updates.md`; registro de tareas e informes en `.superpowers/sdd/2026-11-14-launcher-updates/`. Uso para jugadores: `docs/launcher-controles.md` «Actualizaciones» (EN `docs/en/launcher-controls.md`), `README*`, `docs/linux.md` «Actualizar».

@@ -18,7 +18,7 @@ def cut(first, last):
 
 
 rule = cut("constexpr uint32_t kLifeAptitude", "// The role the MLB Life player chose")
-life = cut("int LifeTwoWay(uint32_t players, uint8_t index) {", "\n// The manager talk")
+life = cut("int LifeTwoWay(uint32_t players, uint8_t index) {", "\n// The MLB Life player's entry in a lineup")
 harness = r'''
 #include <cstdint>
 #include <cstdio>
@@ -36,7 +36,9 @@ bool Contains(uint32_t a, uint32_t n) { return a >= 0x81000000u && a + n <= 0x81
 }
 template<uint32_t address> void InvokeDirectCpu(CpuContext* ctx) {
     if constexpr (address == 0x80A5B160) ctx->gpr[3] = aptitude[ctx->gpr[4]];
-    if constexpr (address == 0x80862314) ctx->gpr[3] = ctx->gpr[3] == 9001 ? 0x81000800u : 0;
+    // The game's packed getters: contact (+0x68 >> 5) & 15, power +0x6C >> 24.
+    if constexpr (address == 0x8057BDC0) ctx->gpr[3] = Memory::Read32(ctx->gpr[3] + 0x68) >> 5 & 15;
+    if constexpr (address == 0x8057BDB4) ctx->gpr[3] = Memory::Read32(ctx->gpr[3] + 0x6C) >> 24;
 }
 void Call(CpuContext* ctx, uint32_t, void (*f)(CpuContext*)) { f(ctx); }
 bool LifeMode() { return enabled; }
@@ -55,7 +57,9 @@ int main() {
     auto player = [&](uint8_t contact, uint8_t power, uint8_t fieldAptitude) {
         for (auto& a : aptitude) a = 1;
         aptitude[1] = 7;                                  // P, his main position
-        mem[0x800 + 0x72] = contact, mem[0x800 + 0x73] = power;
+        mem[0x800 + 0x72] = contact, mem[0x800 + 0x73] = power;       // unpacked (a game's players)
+        mem[0x400 + 0x6A] = contact >> 3, mem[0x400 + 0x6B] = contact << 5, mem[0x400 + 0x6C] = power;   // packed
+        mem[0x400 + 0x72] = 0xCD, mem[0x400 + 0x73] = 0x4A;           // packed bits, not contact/power
         mem[0x800 + 0x62] = 1, mem[0x800 + 0x63] = 7;    // unpacked: main position P, P aptitude 7
         for (int p = 1; p < 9; ++p) mem[0x800 + 0x64 + p - 1] = 1;
         mem[0] = 9001 >> 8, mem[1] = 9001 & 0xFF;         // players[0]: the MLB Life player, record +0xC
