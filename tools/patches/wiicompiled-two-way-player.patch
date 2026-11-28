@@ -39,7 +39,7 @@ new file mode 100644
 index 0000000..83faaac
 --- /dev/null
 +++ b/runtime/src/hle/mlb/two_way.cpp
-@@ -0,0 +1,1517 @@
+@@ -0,0 +1,1604 @@
 +// The two-way player rule ("Ohtani rule", MLB since 2022), behind [season] two_way_player: with the DH,
 +// a starting pitcher can also be the DH and keep batting after he leaves the mound.
 +//
@@ -89,6 +89,7 @@ index 0000000..83faaac
 +void LifeDrillPicked();
 +bool LifePitcherOnly(uint32_t players, uint8_t index);
 +int LifeTwoWay(uint32_t players, uint8_t index);  // -1: not the MLB Life player
++int LifeTwoWayEntry(uint32_t entries, uint32_t players, uint32_t count);
 +void BenchLifeHitter(uint32_t entries, uint32_t players, uint32_t count);
 +uint32_t BenchFielder(uint32_t entries, uint32_t players, uint32_t count, uint8_t position, uint16_t skip);
 +
@@ -718,6 +719,26 @@ index 0000000..83faaac
 +        }
 +    } else if (RuntimeConfigFile::TwoWayPlayer(false)) {
 +        BenchLifeHitter(entries, players, count);  // a hitter who only pitches: not in the field on other days
++        // Not his turn ("batter only": never), yet MLB Life made the two-way player its P of the day (rested
++        // since LifePlaysRestDay): the game picks its starter again without him and they swap entries, so
++        // he is on the bench for ApplyTwoWay to make him the DH. Taking him out of the lineup before the
++        // game finishes it does not work: 0x808880FC puts its day's P back in the field.
++        const int his = LifeTwoWayEntry(entries, players, count);
++        const uint32_t e = entries + static_cast<uint32_t>(his) * kEntry;
++        if (his >= 0 && Memory::Read8(e + kInLineup) && Memory::Read8(e + kPosition) == kPitcher) {
++            const uint8_t roster = Memory::Read8(e + kOnRoster);
++            Memory::Write8(e + kOnRoster, 0), Memory::Write8(e + kInLineup, 0), Memory::Write8(e + kPosition, 0);
++            args();
++            Call(ctx, 0x80887C48u, InvokeDirectCpu<0x80887C48u>);
++            const uint32_t other = entries + ctx->gpr[3] * kEntry;
++            Memory::Write8(e + kOnRoster, roster), Memory::Write8(e + kInLineup, 1), Memory::Write8(e + kPosition, kPitcher);
++            if (ctx->gpr[3] < count && other != e && Memory::Read8(other + kOnRoster) && !Memory::Read8(other + kInLineup)) {
++                const uint8_t him = Memory::Read8(e + 1);
++                Memory::Write8(e + 1, Memory::Read8(other + 1));
++                Memory::Write8(other + 1, him);
++                std::fprintf(stderr, "[two-way] MLB Life player is not today's P: another starter takes it%c", 10);
++            }
++        }
 +    }
 +    if (twoWay) ApplyTwoWay(entries, players, count);
 +    for (uint32_t slot = 0; slot < 9; ++slot) {
@@ -761,8 +782,9 @@ index 0000000..83faaac
 +constexpr uint32_t kLifeModeId = 0x8104B608u;  // u16: 9001 in MLB Life
 +// 0x80A372C0 (list) fills the drill list, asking 0x80A2F88C (returning to 0x80A37330).
 +constexpr uint32_t kDrillListAsk = 0x80A37330u;
++constexpr uint32_t kLookBack = 0x809E022Cu;
 +constexpr uint32_t kLifeRoleSites[] = {
-+    0x809E022Cu,                                                  // the look back after a day
++    kLookBack,                                                    // the look back after a day
 +    0x809E328Cu,                                                  // a practice day
 +    0x80A007F0u, 0x80A009E0u, 0x80A00ED4u, 0x80A00528u, 0x809FFF7Cu,  // the growth panel
 +    0x809A8B38u,                                                  // the menu's stats panel
@@ -789,14 +811,6 @@ index 0000000..83faaac
 +// from Success came with second positions of 3 and were never asked.
 +constexpr uint32_t kLifeAptitude = 3, kLifeContact = 4, kLifePower = 60;
 +
-+// 0x80862314 (id): the player's unpacked record, from the record tables by id range (9001.. the MLB
-+// Life ones); the format a game's players point to at +0xC (+0x72 contact, +0x73 power).
-+uint32_t LifeUnpacked(CpuContext* ctx) {
-+    ctx->gpr[3] = LifeId();
-+    Call(ctx, 0x80862314u, InvokeDirectCpu<0x80862314u>);
-+    return ctx->gpr[3];
-+}
-+
 +// The position he bats at as a two-way player (2 C .. 9 RF): his best in the field with an aptitude of
 +// kLifeAptitude or more; with none but some bat, his best one anyway (he is the DH: it only tells the
 +// mode he is a hitter that day); 0 when he cannot bat.
@@ -808,9 +822,15 @@ index 0000000..83faaac
 +        if (ctx->gpr[3] > bestAptitude) best = position, bestAptitude = ctx->gpr[3];
 +    }
 +    if (bestAptitude >= kLifeAptitude) return best;
-+    const uint32_t unpacked = LifeUnpacked(ctx);
-+    if (!Memory::Contains(unpacked, 0x80)) return 0;
-+    const bool bat = Memory::Read8(unpacked + 0x72) >= kLifeContact || Memory::Read8(unpacked + 0x73) >= kLifePower;
++    // His bat from this packed record, as the game's unpacking (0x8082A02C) reads it: contact 0x8057BDC0
++    // ((+0x68 >> 5) & 15), power 0x8057BDB4 (+0x6C >> 24). +0x72 / +0x73 are the unpacked format of a
++    // game's players (+0xC), packed bits here (every MLB Life pitcher looked like a hitter until 19/11/2026).
++    ctx->gpr[3] = record;
++    Call(ctx, 0x8057BDC0u, InvokeDirectCpu<0x8057BDC0u>);
++    const uint32_t contact = ctx->gpr[3];
++    ctx->gpr[3] = record;
++    Call(ctx, 0x8057BDB4u, InvokeDirectCpu<0x8057BDB4u>);
++    const bool bat = contact >= kLifeContact || ctx->gpr[3] >= kLifePower;
 +    return bat ? (best ? best : 9) : 0;
 +}
 +
@@ -866,8 +886,9 @@ index 0000000..83faaac
 +}
 +
 +bool Batter() {
-+    if (LifeRole() != Role::TwoWay) return LifeRole() == Role::Batter;  // practice too: no X then
-+    return g_inPractice ? g_practiceBatter : !g_pitched;
++    if (g_inPractice) return g_practiceBatter;  // X switches the drills whatever the role
++    if (LifeRole() != Role::TwoWay) return LifeRole() == Role::Batter;
++    return !g_pitched;
 +}
 +
 +// A game's lineup: whether the MLB Life player is its P (a start, or a change).
@@ -934,7 +955,7 @@ index 0000000..83faaac
 +
 +// X on the drill list switches pitcher / batter drills: the list is filled again.
 +void LifeDrillSwitch(CpuContext* ctx, uint32_t pad) {
-+    if (!g_drillOpen || !g_drillList || !LifeMode() || LifeRole() != Role::TwoWay) return;
++    if (!g_drillOpen || !g_drillList || !LifeMode()) return;
 +    ctx->gpr[3] = pad, ctx->gpr[4] = kButtonX;
 +    Call(ctx, 0x805EEB70u, InvokeDirectCpu<0x805EEB70u>);
 +    if (ctx->gpr[3] == 0) return;
@@ -981,6 +1002,15 @@ index 0000000..83faaac
 +    for (uint32_t p = 1; p < 9; ++p)
 +        if (Memory::Read8(record + 0x64 + p - 1) >= kLifeAptitude) return 1;
 +    return Memory::Read8(record + 0x72) >= kLifeContact || Memory::Read8(record + 0x73) >= kLifePower ? 1 : 0;
++}
++
++// The MLB Life player's entry in a lineup when he is two-way, else -1.
++int LifeTwoWayEntry(uint32_t entries, uint32_t players, uint32_t count) {
++    for (uint32_t i = 0; i < count; ++i) {
++        const uint8_t index = Memory::Read8(entries + i * kEntry + 1);
++        if (LifeTwoWay(players, index) == 1) return static_cast<int>(i);
++    }
++    return -1;
 +}
 +
 +// The manager talk (FREE > CHAT > FRIENDS > the manager) is MLB Life event script 249 or 250 of bank 1
@@ -1152,8 +1182,7 @@ index 0000000..83faaac
 +}
 +
 +void LifeMenuSwitch(CpuContext* ctx, uint32_t pad, uint32_t lr, uint32_t self) {
-+    if (lr != kMenuAsk || self != g_lifeMenu || !g_lifeMenu || !LifeMode()) return;
-+    if (!LifeAbility(ctx).TwoWay() || LifeRole() != Role::TwoWay) return;
++    if (lr != kMenuAsk || self != g_lifeMenu || !g_lifeMenu || !LifeMode()) return;  // every MLB Life player
 +    ++g_menuTick;
 +    ctx->gpr[3] = pad, ctx->gpr[4] = kButtonX;
 +    Call(ctx, 0x805EEB70u, InvokeDirectCpu<0x805EEB70u>);
@@ -1232,6 +1261,49 @@ index 0000000..83faaac
 +}
 +PPC_NATIVE_OVERRIDE_VOID(80B5C334, MLB_ScriptJump_80B5C334, (CpuContext* ctx), (ctx));
 +
++// A starting pitcher of MLB Life only plays on his turns (17 November 2026, a player's save: two-way, DH in
++// his first games, then every game simulated after his first regular season start). Two things keep him
++// out on the other days, neither of them in spring training:
++// - His days to his next turn, 0x80A3D574 (1): 0x80BAEBB8 (rotation, id) finds him in his team's rotation
++//   (0x80B2D000) and counts from today's place in it (0x80B2D068); -1 for a hitter (0x80B06860, asked first)
++//   or a pitcher out of the rotation, as he is before his first start. 0x80973664, which gathers each
++//   team's players for a game, leaves the MLB Life player out while it is above 0 (0x80974DB0).
++// - His state for the day, the top 4 bits of word +8 of his entry in the map at 0x81049E90 (0x80B2D27C (id),
++//   0x80B36D70): 1 injured, 2 resting, as he is for some days after a start. 0x80AF33E8 (id) is 0 for both:
++//   the day's plan (0x80A3D0FC, mode 2 he plays / 3 simulated in r28; it asks 0x80A2F88C last, returning
++//   to 0x80A3D22C) gives his game 3, and 0x80973664 does not mark him available (0x80974E6C).
++// With him out of his team's players the game is simulated. A two-way player who is not "pitcher only" is
++// the DH on those days: 0x80B06860 calls him a hitter for 0x80BAEBB8 (his turn is -1, out of the rotation
++// for MLB Life as before his first start; his own turns are LifeStarter's), and on the plan's question a
++// resting state is cleared and the game is his, unless 0x80A3D6A4 says otherwise (the plan's other reason
++// for 3). Rested, MLB Life makes him its P of the day: MLB_AutoLineup_80887900 gives that to another
++// starter. Not his roster slot's 0x805F457C (bits 14..15 of its word +0, 1 for him): 0x80973664 leaves
++// out the players with 1 (0x80974D84), but clearing it sends him to the minors (an AAA game that day).
++namespace two_way {
++namespace {
++constexpr uint32_t kDayPlanAsk = 0x80A3D22Cu;
++constexpr uint32_t kIsHitterReturn = 0x80B06870u, kTurnAsksHitter = 0x80BAEBE8u;
++constexpr uint32_t kStateResting = 2;
++
++bool LifeDh() { return LifeMode() && LifeRole() != Role::Pitcher; }
++
++void LifePlaysRestDay(CpuContext* ctx) {
++    if (!LifeDh()) return;
++    ctx->gpr[3] = LifeId();
++    Call(ctx, 0x80B2D27Cu, InvokeDirectCpu<0x80B2D27Cu>);
++    const uint32_t entry = ctx->gpr[3];
++    if (!Memory::Contains(entry, 16) || Memory::Read16(entry) != LifeId()) return;
++    const uint32_t word = Memory::Read32(entry + 12);
++    if (word >> 28 != kStateResting) return;  // an injured player (1) stays out
++    Call(ctx, 0x80A3D6A4u, InvokeDirectCpu<0x80A3D6A4u>);
++    if (ctx->gpr[3] != 0) return;
++    Memory::Write32(entry + 12, word & 0x0FFFFFFFu);
++    if (ctx->gpr[28] == 3) ctx->gpr[28] = 2;
++    std::fprintf(stderr, "[two-way] MLB Life rest day: he plays as the DH%c", 10);
++}
++}  // namespace
++}  // namespace two_way
++
 +extern "C" void MLB_LifeIsPitcher_80A2F88C(CpuContext* ctx) {
 +    using namespace two_way;
 +    const uint32_t lr = ctx->lr, list = ctx->gpr[31];
@@ -1255,15 +1327,20 @@ index 0000000..83faaac
 +    }
 +    // A two-way pitcher, or a two-way hitter (main position in the field, a P aptitude): his role decides.
 +    const LifeTwo a = LifeMode() ? LifeAbility(ctx) : LifeTwo{};
++    // The drill list, for every MLB Life player: his main position's drills (or his role's), X switches them.
++    if (lr == kDrillListAsk && LifeMode()) {
++        if (!g_practiceSet)
++            g_practiceBatter = LifeRole() == Role::Batter || (LifeRole() != Role::Pitcher && a.Hitter()), g_practiceSet = true;
++        g_inPractice = true, g_drillOpen = true, g_drillList = list;
++        std::fprintf(stderr, "[two-way] MLB Life practice: %s drills (X switches)%c", g_practiceBatter ? "batter" : "pitcher", 10);
++        ctx->gpr[3] = g_practiceBatter ? 0 : 1;
++        return;
++    }
 +    if (!a.TwoWay()) {
 +        ctx->gpr[3] = pitcher;
 +        return;
 +    }
-+    if (lr == kDrillListAsk) {
-+        if (!g_practiceSet) g_practiceBatter = a.Hitter(), g_practiceSet = true;
-+        g_inPractice = true, g_drillOpen = true, g_drillList = list;
-+        std::fprintf(stderr, "[two-way] MLB Life practice: %s drills (X switches)%c", g_practiceBatter ? "batter" : "pitcher", 10);
-+    }
++    if (lr == kDayPlanAsk) LifePlaysRestDay(ctx);
 +    ctx->gpr[3] = Batter() ? 0 : 1;
 +}
 +PPC_NATIVE_OVERRIDE_VOID(80A2F88C, MLB_LifeIsPitcher_80A2F88C, (CpuContext* ctx), (ctx));
@@ -1277,9 +1354,16 @@ index 0000000..83faaac
 +    Call(ctx, 0x8085E988u, InvokeDirectCpu<0x8085E988u>);
 +    const bool pitcher = (ctx->gpr[3] & 0xFF) == 1;
 +    ctx->gpr[3] = pitcher;
++    // 0x80B06860 (is a hitter) keeps its return at its frame + 20: for 0x80BAEBB8 the two-way MLB Life
++    // player is a hitter (no turn in the rotation; see LifePlaysRestDay).
++    if (pitcher && lr == kIsHitterReturn && id == LifeId() && Memory::Read32(ctx->gpr[1] + 20) == kTurnAsksHitter &&
++        LifeDh()) {
++        const bool twoWay = LifeAbility(ctx).TwoWay();  // (clobbers r3)
++        ctx->gpr[3] = twoWay ? 0 : 1;
++        return;
++    }
 +    if (lr != 0x8098B994u || !g_inPractice || !LifeMode() || id != LifeId()) return;
-+    const bool twoWay = LifeAbility(ctx).TwoWay();   // (clobbers r3)
-+    ctx->gpr[3] = twoWay ? (Batter() ? 0 : 1) : pitcher;
++    ctx->gpr[3] = g_practiceBatter ? 0 : 1;  // the drills X picked, for every MLB Life player
 +}
 +PPC_NATIVE_OVERRIDE_VOID(80B06888, MLB_IsPitcherById_80B06888, (CpuContext* ctx), (ctx));
 +
@@ -1300,18 +1384,21 @@ index 0000000..83faaac
 +        return;
 +    }
 +    const LifeTwo a = LifeAbility(ctx);  // a two-way pitcher or hitter: the day's role
-+    if (!a.TwoWay()) {
-+        ctx->gpr[3] = value;
++    // Where he bats when X shows him as a hitter: a pitcher without a position gets RF (it only tells the
++    // mode he is a hitter: the menu's panel, the drills and their growth).
++    const uint32_t bat = a.bat ? a.bat : a.Hitter() ? a.main : 9;
++    if (lr == kMenuStatsAsk) {  // the menu being built, for every MLB Life player: the day's role, or X's pick
++        g_lifeMenu = ctx->gpr[27];
++        if (LifeDay() != g_menuDay) g_menuBatter = a.TwoWay() ? Batter() : a.Hitter(), g_menuDay = -1;
++        std::fprintf(stderr, "[two-way] MLB Life menu, day %d\n", LifeDay());  // a mark for probes
++        ctx->gpr[3] = g_menuBatter ? bat : kPitcher;
 +        return;
 +    }
-+    bool batter = Batter();
-+    if (lr == kMenuStatsAsk) {  // the menu being built: the day's role, or what X picked that day
-+        g_lifeMenu = ctx->gpr[27];
-+        if (LifeDay() != g_menuDay) g_menuBatter = batter, g_menuDay = -1;
-+        batter = g_menuBatter;
-+        std::fprintf(stderr, "[two-way] MLB Life menu, day %d\n", LifeDay());  // a mark for probes
++    if (!a.TwoWay()) {  // anyone else: only a practice follows the drills X picked (not the look back)
++        ctx->gpr[3] = g_inPractice && lr != kLookBack ? (g_practiceBatter ? bat : kPitcher) : value;
++        return;
 +    }
-+    ctx->gpr[3] = batter ? a.bat : kPitcher;
++    ctx->gpr[3] = Batter() ? a.bat : kPitcher;
 +}
 +PPC_NATIVE_OVERRIDE_VOID(8057BD3C, MLB_MainPosition_8057BD3C, (CpuContext* ctx), (ctx));
 +
@@ -1531,7 +1618,7 @@ index 0000000..83faaac
 +    menuIdle = g_menuTick != lastTick ? 0 : menuIdle + 1;
 +    lastTick = g_menuTick;
 +    const bool menu = menuIdle < 5;
-+    const bool open = ((g_drillOpen && LifeRole() == Role::TwoWay) || menu) && LifeMode();
++    const bool open = (g_drillOpen || menu) && LifeMode();
 +    if (!open) {
 +        frames = tries = 0;
 +        return;

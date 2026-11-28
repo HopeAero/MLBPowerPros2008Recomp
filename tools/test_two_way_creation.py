@@ -46,6 +46,10 @@ LifeTwo LifeAbility(CpuContext*) {   // a pitcher bats at `second`; a hitter at 
     return a;
 }
 bool Batter() { return batter; }
+enum class Role : uint8_t { TwoWay = 0, Batter = 1, Pitcher = 2 };
+Role LifeRole() { return Role::TwoWay; }
+constexpr uint32_t kDayPlanAsk = 0x80A3D22C;
+void LifePlaysRestDay(CpuContext*) {}
 }
 '''
 cases = r'''
@@ -78,8 +82,11 @@ int main() {
     if (!check(false, 1, 9, true, true, 0)) return 1;
     g_creationBatter = false;
     ctx.lr = kDrillListAsk; ctx.gpr[31] = 0x81234000;
-    if (!check(false, 1, 9, true, true, 0)) return 1;
+    if (!check(false, 1, 9, true, true, 1)) return 1;          // a pitcher starts with pitcher drills
     if (!g_inPractice || !g_drillOpen || g_drillList != 0x81234000) return 1;
+    // Any MLB Life player, two-way or not: the list follows the drills X picked.
+    g_practiceBatter = true;
+    if (!check(false, 1, 0, false, true, 0)) return 1;         // a pitcher who cannot bat, batter drills
     // A two-way hitter (RF, P aptitude 3): batter drills to start with, then his role decides.
     g_practiceSet = false, g_practiceBatter = false, pAptitude = 3;
     if (!check(false, 9, 0, true, true, 0)) return 1;
