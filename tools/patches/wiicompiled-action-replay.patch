@@ -1,0 +1,728 @@
+diff --git a/runtime/include/ar_codes.h b/runtime/include/ar_codes.h
+new file mode 100644
+index 0000000..a086d36
+--- /dev/null
++++ b/runtime/include/ar_codes.h
+@@ -0,0 +1,93 @@
++#pragma once
++
++#include <charconv>
++#include <cstdint>
++#include <istream>
++#include <optional>
++#include <sstream>
++#include <string>
++#include <string_view>
++#include <vector>
++
++namespace ActionReplay {
++
++struct Write {
++    uint32_t address;
++    uint32_t value;
++    uint32_t count;
++    uint32_t width;
++};
++
++inline std::optional<Write> Decode(uint32_t command, uint32_t value) {
++    const uint32_t size = command >> 25;
++    if (command == 0 || size > 2) {
++        return std::nullopt;
++    }
++
++    const uint32_t width = 1u << size;
++    const uint32_t address = 0x80000000u | (command & 0x01ffffffu);
++    const uint32_t count = width == 4 ? 1u : (value >> (width * 8)) + 1u;
++    const uint32_t mask = 0xffffffffu >> (32 - width * 8);
++    constexpr uint32_t mem1End = 0x81800000u;
++    if (address >= mem1End || address % width != 0 || count > (mem1End - address) / width) {
++        return std::nullopt;
++    }
++    return Write{address, value & mask, count, width};
++}
++
++inline bool ParseWord(std::string_view word, uint32_t& value) {
++    if (word.size() != 8) {
++        return false;
++    }
++    const auto result = std::from_chars(word.data(), word.data() + word.size(), value, 16);
++    return result.ec == std::errc{} && result.ptr == word.data() + word.size();
++}
++
++struct Code {
++    std::string name;
++    std::vector<Write> writes;
++    bool valid = true;
++    std::string text{};
++};
++
++inline std::vector<Code> Load(std::istream& input) {
++    std::vector<Code> codes;
++    for (std::string line; std::getline(input, line);) {
++        const auto first = line.find_first_not_of(" \t\r");
++        if (first == std::string::npos || line[first] == '#') {
++            continue;
++        }
++        if (line[first] == '[') {
++            const auto last = line.find_last_not_of(" \t\r");
++            if (last > first && line[last] == ']') {
++                codes.push_back({line.substr(first + 1, last - first - 1), {}});
++            } else {
++                codes.push_back({line, {}, false});
++            }
++            continue;
++        }
++        if (codes.empty() || !codes.back().valid) {
++            continue;
++        }
++
++        std::istringstream words(line);
++        std::string commandText, valueText, extra;
++        uint32_t command = 0, value = 0;
++        auto& code = codes.back();
++        if (!(words >> commandText >> valueText) || (words >> extra) ||
++            !ParseWord(commandText, command) || !ParseWord(valueText, value)) {
++            code.valid = false;
++            continue;
++        }
++        const auto write = Decode(command, value);
++        if (write) {
++            code.writes.push_back(*write);
++            code.text += commandText + " " + valueText + "\n";
++        } else {
++            code.valid = false;
++        }
++    }
++    return codes;
++}
++
++}  // namespace ActionReplay
+diff --git a/runtime/include/ar_editor.h b/runtime/include/ar_editor.h
+new file mode 100644
+index 0000000..8519003
+--- /dev/null
++++ b/runtime/include/ar_editor.h
+@@ -0,0 +1,82 @@
++#pragma once
++
++#include "ar_runtime.h"
++
++#include <imgui.h>
++
++#include <array>
++#include <cstring>
++
++namespace ActionReplay {
++
++struct EditorLabels {
++    const char* title = "Edit AR code";
++    const char* enabled = "Enabled";
++    const char* save = "Save";
++    const char* close = "Close";
++    const char* settingError = "Could not save the enabled setting.";
++    const char* oversized = "This code is too long for the editor.";
++};
++
++class Editor {
++public:
++    void Open(const MenuEntry& entry) {
++        entry_ = entry;
++        error_.clear();
++        buffer_.fill('\0');
++        if (Fits()) {
++            std::memcpy(buffer_.data(), entry_.text.c_str(), entry_.text.size() + 1);
++        }
++        pending_ = true;
++    }
++
++    void Draw(const EditorLabels& labels = {}, float scale = 1.0f, bool visible = true) {
++        if (pending_) {
++            pending_ = false;
++            if (visible) ImGui::OpenPopup(labels.title);
++        }
++        if (!ImGui::BeginPopupModal(labels.title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
++            return;
++        }
++        if (!visible) {
++            ImGui::CloseCurrentPopup();
++            ImGui::EndPopup();
++            return;
++        }
++
++        ImGui::TextUnformatted(entry_.name.c_str());
++        bool enabled = entry_.enabled;
++        if (ImGui::Checkbox(labels.enabled, &enabled)) {
++            if (SetEnabled(entry_.name, enabled)) {
++                entry_.enabled = enabled;
++                error_.clear();
++            } else {
++                error_ = labels.settingError;
++            }
++        }
++
++        const bool fits = Fits();
++        if (!fits) ImGui::TextWrapped("%s", labels.oversized);
++        ImGui::BeginDisabled(!fits);
++        ImGui::InputTextMultiline("##ar_code", buffer_.data(), buffer_.size(),
++                                  ImVec2(380 * scale, 155 * scale));
++        if (!error_.empty()) ImGui::TextWrapped("%s", error_.c_str());
++        if (ImGui::Button(labels.save) && EditCode(entry_.name, buffer_.data(), error_)) {
++            ImGui::CloseCurrentPopup();
++        }
++        ImGui::EndDisabled();
++        ImGui::SameLine();
++        if (ImGui::Button(labels.close)) ImGui::CloseCurrentPopup();
++        ImGui::EndPopup();
++    }
++
++private:
++    bool Fits() const { return entry_.text.size() < buffer_.size(); }
++
++    MenuEntry entry_{};
++    std::array<char, 8192> buffer_{};
++    std::string error_;
++    bool pending_ = false;
++};
++
++}  // namespace ActionReplay
+diff --git a/runtime/include/ar_runtime.h b/runtime/include/ar_runtime.h
+new file mode 100644
+index 0000000..815d7dd
+--- /dev/null
++++ b/runtime/include/ar_runtime.h
+@@ -0,0 +1,22 @@
++#pragma once
++
++#include <string>
++#include <vector>
++
++namespace ActionReplay {
++
++struct MenuEntry {
++    std::string name;
++    bool valid;
++    bool enabled;
++    std::string text;
++};
++
++std::vector<MenuEntry> MenuEntries();
++bool SetEnabled(const std::string& name, bool enabled);
++bool MasterEnabled();
++bool SetMasterEnabled(bool enabled);
++bool EditCode(const std::string& name, const std::string& text, std::string& error);
++void ApplyEnabledCodes();
++
++}  // namespace ActionReplay
+diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
+index 1e078f3..4872378 100644
+--- a/runtime/include/runtime_config.h
++++ b/runtime/include/runtime_config.h
+@@ -72,6 +72,9 @@ struct RuntimeUserConfig {
+     std::optional<bool> launcherOnStartup;
+     // [mods] enabled: folder names under <exe dir>/mods that are switched on (mods.cpp).
+     std::optional<std::vector<std::string>> enabledMods;
++    std::optional<std::vector<std::string>> enabledActionReplayCodes;
++    std::optional<std::vector<std::string>> editedActionReplayCodes;
++    std::optional<bool> actionReplayMasterEnabled;
+     // [mods] native_roster: roster mods enter as unedited players instead of keeping PowerUp+'s
+     // "Custom Player" switch (mods.cpp, launcher.cpp).
+     std::optional<bool> nativeRoster;
+@@ -541,6 +544,9 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+     config.showFps = FindConfigValue<bool>(document, "video", "show_fps");
+     config.launcherOnStartup = FindConfigValue<bool>(document, "launcher", "show_on_startup");
+     config.enabledMods = FindConfigValue<std::vector<std::string>>(document, "mods", "enabled");
++    config.enabledActionReplayCodes = FindConfigValue<std::vector<std::string>>(document, "action_replay", "enabled");
++    config.editedActionReplayCodes = FindConfigValue<std::vector<std::string>>(document, "action_replay", "edited");
++    config.actionReplayMasterEnabled = FindConfigValue<bool>(document, "action_replay", "master_enabled");
+     config.nativeRoster = FindConfigValue<bool>(document, "mods", "native_roster");
+     config.uiLanguage = FindConfigValue<std::string>(document, "ui", "language");
+     config.textureReplacements = FindConfigValue<bool>(document, "video", "texture_replacements");
+@@ -824,6 +830,39 @@ inline bool SetEnabledMods(const std::vector<std::string>& ids) {
+     return WriteSetting("mods", "enabled", list + "]");
+ }
+ 
++inline bool SetActionReplayList(const char* key, const std::vector<std::string>& names) {
++    std::string list = "[";
++    for (size_t i = 0; i < names.size(); ++i) {
++        if (i != 0) list += ", ";
++        list += FormatString(names[i]);
++    }
++    return WriteSetting("action_replay", key, list + "]");
++}
++
++inline bool SetEnabledActionReplayCodes(const std::vector<std::string>& names) {
++    if (!SetActionReplayList("enabled", names)) {
++        return false;
++    }
++    Mutable().enabledActionReplayCodes = names;
++    return true;
++}
++
++inline bool SetEditedActionReplayCodes(const std::vector<std::string>& codes) {
++    if (!SetActionReplayList("edited", codes)) {
++        return false;
++    }
++    Mutable().editedActionReplayCodes = codes;
++    return true;
++}
++
++inline bool SetActionReplayMasterEnabled(bool enabled) {
++    if (!WriteSetting("action_replay", "master_enabled", enabled ? "true" : "false")) {
++        return false;
++    }
++    Mutable().actionReplayMasterEnabled = enabled;
++    return true;
++}
++
+ inline bool SetNativeRoster(bool value) {
+     Mutable().nativeRoster = value;
+     return WriteSetting("mods", "native_roster", value ? "true" : "false");
+diff --git a/runtime/src/ar_runtime.cpp b/runtime/src/ar_runtime.cpp
+new file mode 100644
+index 0000000..bd1f0b3
+--- /dev/null
++++ b/runtime/src/ar_runtime.cpp
+@@ -0,0 +1,201 @@
++#if defined(WIICOMPILED_GAME_RL8E54)
++
++#include "ar_runtime.h"
++
++#include "ar_codes.h"
++#include "memory.h"
++#include "runtime_config.h"
++
++#include <algorithm>
++#include <mutex>
++
++namespace ActionReplay {
++namespace {
++
++struct Entry {
++    Code code;
++    bool enabled;
++    bool edited = false;
++};
++
++std::mutex g_mutex;
++
++std::optional<Code> ParseEditedCode(const std::string& name, const std::string& text) {
++    if (name.find_first_of("]\r\n\t") != std::string::npos) {
++        return std::nullopt;
++    }
++    std::istringstream input("[" + name + "]\n" + text);
++    auto codes = Load(input);
++    if (codes.size() != 1 || !codes[0].valid || codes[0].writes.empty()) {
++        return std::nullopt;
++    }
++    return std::move(codes[0]);
++}
++
++std::vector<Entry>& Entries() {
++    static auto entries = [] {
++        std::istringstream presets(
++            "[Scout Likeness]\n0303954A 00000064\n"
++            "[Manager Likeness]\n03039548 00000064\n"
++            "[Lucy Likeness]\n01039819 00000064\n"
++            "[Patty Likeness]\n0103981A 00000064\n"
++            "[Emily Likeness]\n0103981B 00000064\n");
++        std::ifstream custom(RuntimeConfigFile::ApplicationDataDirectory() / "ActionReplay.ini");
++        auto supplemental = Load(custom);
++        const auto enabled = RuntimeConfigFile::Get().enabledActionReplayCodes;
++        std::vector<Entry> result;
++        const auto add = [&](Code code, bool defaultEnabled) {
++            if (code.name.empty() || std::any_of(result.begin(), result.end(), [&](const Entry& entry) {
++                    return entry.code.name == code.name;
++                })) {
++                return;
++            }
++            code.valid = code.valid && !code.writes.empty();
++            const bool selected = enabled
++                ? std::find(enabled->begin(), enabled->end(), code.name) != enabled->end()
++                : defaultEnabled;
++            result.push_back({std::move(code), selected && code.valid});
++        };
++        // Keep previously enabled presets from the original INI on first launch.
++        for (auto& preset : Load(presets)) {
++            const auto override = std::find_if(supplemental.begin(), supplemental.end(), [&](const Code& code) {
++                return code.name == preset.name;
++            });
++            if (override != supplemental.end()) {
++                add(std::move(*override), true);
++            } else {
++                add(std::move(preset), false);
++            }
++        }
++        for (auto& code : supplemental) {
++            add(std::move(code), true);
++        }
++        const auto edits = RuntimeConfigFile::Get().editedActionReplayCodes.value_or(std::vector<std::string>{});
++        for (const auto& record : edits) {
++            const auto separator = record.find('\t');
++            if (separator == std::string::npos) continue;
++
++            const auto name = record.substr(0, separator);
++            const auto target = std::find_if(result.begin(), result.end(), [&](const Entry& entry) {
++                return entry.code.name == name && entry.code.valid;
++            });
++            if (target != result.end()) {
++                if (auto code = ParseEditedCode(name, record.substr(separator + 1))) {
++                    target->code = std::move(*code);
++                    target->edited = true;
++                }
++            }
++        }
++        return result;
++    }();
++    return entries;
++}
++
++}  // namespace
++
++std::vector<MenuEntry> MenuEntries() {
++    const std::lock_guard lock(g_mutex);
++    std::vector<MenuEntry> result;
++    for (const auto& entry : Entries()) {
++        result.push_back({entry.code.name, entry.code.valid, entry.enabled, entry.code.text});
++    }
++    return result;
++}
++
++bool SetEnabled(const std::string& name, bool enabled) {
++    // Build the selection under the lock, then release it before disk I/O.
++    // Settings changes come only from the overlay thread.
++    std::unique_lock lock(g_mutex);
++    auto& entries = Entries();
++    const auto target = std::find_if(entries.begin(), entries.end(), [&](const Entry& entry) {
++        return entry.code.name == name && entry.code.valid;
++    });
++    if (target == entries.end()) {
++        return false;
++    }
++
++    std::vector<std::string> names;
++    for (const auto& entry : entries) {
++        const bool selected = &entry == &*target ? enabled : entry.enabled;
++        if (selected) {
++            names.push_back(entry.code.name);
++        }
++    }
++    lock.unlock();
++    if (!RuntimeConfigFile::SetEnabledActionReplayCodes(names)) {
++        return false;
++    }
++    lock.lock();
++    target->enabled = enabled;
++    return true;
++}
++
++bool MasterEnabled() {
++    const std::lock_guard lock(g_mutex);
++    return RuntimeConfigFile::Get().actionReplayMasterEnabled.value_or(true);
++}
++
++bool SetMasterEnabled(bool enabled) {
++    const std::lock_guard lock(g_mutex);
++    return RuntimeConfigFile::SetActionReplayMasterEnabled(enabled);
++}
++
++bool EditCode(const std::string& name, const std::string& text, std::string& error) {
++    auto replacement = ParseEditedCode(name, text);
++    if (!replacement) {
++        error = "Enter one or more supported Action Replay lines, with two eight-digit hex words per line.";
++        return false;
++    }
++
++    const std::lock_guard lock(g_mutex);
++    auto& entries = Entries();
++    const auto target = std::find_if(entries.begin(), entries.end(), [&](const Entry& entry) {
++        return entry.code.name == name && entry.code.valid;
++    });
++    if (target == entries.end()) {
++        error = "This code is no longer available.";
++        return false;
++    }
++    std::vector<std::string> edits;
++    for (const auto& entry : entries) {
++        if (&entry == &*target) {
++            edits.push_back(name + '\t' + replacement->text);
++        } else if (entry.edited) {
++            edits.push_back(entry.code.name + '\t' + entry.code.text);
++        }
++    }
++    if (!RuntimeConfigFile::SetEditedActionReplayCodes(edits)) {
++        error = "Could not save the code.";
++        return false;
++    }
++    target->code = std::move(*replacement);
++    target->edited = true;
++    return true;
++}
++
++void ApplyEnabledCodes() {
++    const std::lock_guard lock(g_mutex);
++    if (!RuntimeConfigFile::Get().actionReplayMasterEnabled.value_or(true)) return;
++    for (const auto& entry : Entries()) {
++        if (!entry.enabled) {
++            continue;
++        }
++        for (const auto& write : entry.code.writes) {
++            if (!Memory::Contains(write.address, write.width * write.count)) {
++                continue;
++            }
++            for (uint32_t index = 0; index < write.count; ++index) {
++                const uint32_t address = write.address + index * write.width;
++                switch (write.width) {
++                case 1: Memory::Write8(address, static_cast<uint8_t>(write.value)); break;
++                case 2: Memory::Write16(address, static_cast<uint16_t>(write.value)); break;
++                case 4: Memory::Write32(address, write.value); break;
++                }
++            }
++        }
++    }
++}
++
++}  // namespace ActionReplay
++
++#endif
+diff --git a/runtime/src/hle/vi.cpp b/runtime/src/hle/vi.cpp
+index b1feb54..95f6d69 100644
+--- a/runtime/src/hle/vi.cpp
++++ b/runtime/src/hle/vi.cpp
+@@ -1,5 +1,8 @@
+ #include "hle_stubs.h"
+ #include "memory.h"
++#if defined(WIICOMPILED_GAME_RL8E54)
++#include "ar_runtime.h"
++#endif
+ #include "abi_bridge.h"
+ #include "guest_interrupt_context.h"
+ #include "ppc_runtime.h"
+@@ -315,6 +318,10 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
+         WriteGuestStateLocked();
+     }
+ 
++#if defined(WIICOMPILED_GAME_RL8E54)
++    ActionReplay::ApplyEnabledCodes();
++#endif
++
+     // Wake up threads sleeping on the VI retrace queue (VIWaitForRetrace).
+     // The retrace count has been incremented and written to guest memory.
+     if (ctx) {
+diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
+index 9c6d739..fdc709a 100644
+--- a/runtime/src/launcher.cpp
++++ b/runtime/src/launcher.cpp
+@@ -1,3 +1,7 @@
++#if defined(WIICOMPILED_GAME_RL8E54)
++#include "ar_editor.h"
++#include <cstdio>
++#endif
+ // Pre-boot launcher in the style of the game's own menus: picks the graphics API and other settings
+ // before the game starts. Drawn entirely with ImGui draw lists (procedural backdrop, glossy pills,
+ // system fonts); no game assets are used. Everything it changes is read once at start-up, so a
+@@ -661,7 +665,7 @@ void StartUpdateCheck() {
+     if (started) return;
+     started = true;
+     const char* probe = std::getenv("WIICOMPILED_LAUNCHER_PROBE");
+-    if (std::string_view(MlbppVersion()) == "dev" || (probe != nullptr && *probe != '\0')) return;
++    if (std::string_view(MlbppVersion()).ends_with("-ar.1") || std::string_view(MlbppVersion()) == "dev" || (probe != nullptr && *probe != '\0')) return;
+     const std::filesystem::path exe = launcher_update::ThisExecutable();
+     if (exe.empty()) return;
+     g_update.updater = new launcher_update::Updater(  // lives as long as the process (its thread too)
+@@ -1455,6 +1459,33 @@ Result Run(int argc, char** argv) {
+     };
+     tabs.push_back(std::move(modsTab));
+     tabs.push_back(std::move(toolsTab));
++    const int regularTabCount = static_cast<int>(tabs.size());
++    const int actionReplayTab = regularTabCount;
++    bool openActionReplay = false;
++    int actionReplayParentRow = 0;
++#if defined(WIICOMPILED_GAME_RL8E54)
++    auto& enhancements = tabs[kEnhancementsTab].options;
++    actionReplayParentRow = static_cast<int>(enhancements.size());
++    enhancements.push_back({Tr("CÓDIGOS ACTION REPLAY", "ACTION REPLAY CODES"),
++        Tr("Abre la lista de códigos y su editor.", "Open the code list and editor."),
++        {Tr("Abrir", "Open")}, 0, false});
++
++    auto actionReplayEntries = ActionReplay::MenuEntries();
++    std::erase_if(actionReplayEntries, [](const auto& entry) { return !entry.valid; });
++    Tab actionReplayPage{Tr("CÓDIGOS ACTION REPLAY", "ACTION REPLAY CODES"), {}};
++    actionReplayPage.options.push_back({Tr("ACTIVAR ACTION REPLAY", "ENABLE ACTION REPLAY"),
++        Tr("Activa o pausa todos los códigos seleccionados.", "Enable or pause all selected codes."),
++        YesNo(), ActionReplay::MasterEnabled() ? 1 : 0, false});
++    for (const auto& entry : actionReplayEntries) {
++        actionReplayPage.options.push_back({entry.name.c_str(),
++            Tr("Abre el editor de este código.", "Open the editor for this code."),
++            {Tr("Editar", "Edit")}, 0, false});
++    }
++    tabs.push_back(std::move(actionReplayPage));
++
++    ActionReplay::Editor actionReplayEditor;
++    int pendingActionReplayEdit = -1;
++#endif
+     auto option = [&](int tab, int index) -> Option& { return tabs[static_cast<size_t>(tab)].options[static_cast<size_t>(index)]; };
+     // MEJORAS' footer: what a new season will use with the enabled mods and these options.
+     season_text::SeasonText seasonText;
+@@ -1507,7 +1538,24 @@ Result Run(int argc, char** argv) {
+     bool restart = false;
+     bool languageChanged = false;
+     auto apply = [&](int tab, int index) {
+-        const Option& o = option(tab, index);
++        Option& o = option(tab, index);
++#if defined(WIICOMPILED_GAME_RL8E54)
++        if (tab == kEnhancementsTab && index == actionReplayParentRow) {
++            openActionReplay = true;
++            return;
++        }
++        if (tab == actionReplayTab) {
++            if (index > 0) {
++                pendingActionReplayEdit = index - 1;
++                return;
++            }
++            if (!ActionReplay::SetMasterEnabled(o.value != 0)) {
++                o.value = o.value == 0 ? 1 : 0;
++                std::fprintf(stderr, "[AR] Could not save %s\n", o.label);
++            }
++            return;
++        }
++#endif
+         if (o.mod == kOpenModsFolder) {
+             OpenModsFolder();
+             return;
+@@ -1744,6 +1792,11 @@ Result Run(int argc, char** argv) {
+         const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !updateOpen;
+         if (settingsOpen) {
+ #include "launcher_settings.inc"
++            if (openActionReplay) {
++                openActionReplay = false;
++                tab = actionReplayTab;
++                row = 0;
++            }
+         } else if (art.ok) {
+             // MoonInning art: the backdrops come from launcher/*.png (image pixels, 1672x941, fitted
+             // to the window); everything that changes is drawn on top in the art's own colours.
+diff --git a/runtime/src/launcher_settings.inc b/runtime/src/launcher_settings.inc
+index f5b2879..04adf75 100644
+--- a/runtime/src/launcher_settings.inc
++++ b/runtime/src/launcher_settings.inc
+@@ -55,15 +55,26 @@ auto drawSettings = [&] {
+     const ImGuiWindowFlags listNav = tab != 2 ? ImGuiWindowFlags_NoNavInputs : 0;
+     ImGui::Begin("Ajustes del launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | listNav);
+     ImGui::SetWindowFontScale(scale);
++    const bool onActionReplayPage = tab == actionReplayTab;
++    const auto closeSettingsPage = [&] {
++        if (onActionReplayPage) {
++            tab = kEnhancementsTab;
++            row = actionReplayParentRow;
++        } else {
++            settingsOpen = false;
++        }
++    };
++    bool goBack = false;
+     if (framed) {
+         const ImVec2 closeA=at(1465,120),closeB=at(1548,200);
+         const auto mouse=ImGui::GetIO().MousePos;
+-        if (click && mouse.x>=closeA.x && mouse.x<closeB.x && mouse.y>=closeA.y && mouse.y<closeB.y) settingsOpen=false;
++        if (click && mouse.x>=closeA.x && mouse.x<closeB.x && mouse.y>=closeA.y && mouse.y<closeB.y) goBack = true;
+     }
+     const float available = ImGui::GetContentRegionAvail().x - (framed ? 100*fit : 0);
+     float used = 0;
+-    const int firstTab=art.ok && modsOnly ? kModsTab : 0;
+-    const int tabCount=art.ok ? (modsOnly ? int(tabs.size()) - kModsTab : kModsTab) : int(tabs.size());
++    const int firstTab = onActionReplayPage ? actionReplayTab : (art.ok && modsOnly ? kModsTab : 0);
++    const int tabCount = onActionReplayPage ? 1
++        : (art.ok ? (modsOnly ? regularTabCount - kModsTab : kModsTab) : regularTabCount);
+     for (int i = firstTab; i < firstTab+tabCount; ++i) {
+         const float width = ImGui::CalcTextSize(tabs[i].name).x + ImGui::GetStyle().FramePadding.x * 2;
+         if (i != firstTab && used + width + 10 * scale <= available) { ImGui::SameLine(); used += 10 * scale; }
+@@ -190,7 +201,26 @@ auto drawSettings = [&] {
+         }
+     }
+     ImGui::Separator();
+-    if (launcher_visuals::PillButton(Tr("Volver", "Back"))) settingsOpen = false;
++    if (launcher_visuals::PillButton(Tr("Volver", "Back"))) goBack = true;
++#if defined(WIICOMPILED_GAME_RL8E54)
++    if (pendingActionReplayEdit >= 0) {
++        const auto& name = actionReplayEntries[static_cast<size_t>(pendingActionReplayEdit)].name;
++        const auto entries = ActionReplay::MenuEntries();
++        const auto entry = std::find_if(entries.begin(), entries.end(), [&](const auto& value) {
++            return value.name == name;
++        });
++        if (entry != entries.end()) actionReplayEditor.Open(*entry);
++        pendingActionReplayEdit = -1;
++    }
++    actionReplayEditor.Draw({
++        Tr("Editar código AR", "Edit AR code"),
++        Tr("Activado", "Enabled"),
++        Tr("Guardar", "Save"),
++        Tr("Cerrar", "Close"),
++        Tr("No se pudo guardar el interruptor.", "Could not save the enabled setting."),
++        Tr("Este código es demasiado largo para el editor.", "This code is too long for the editor."),
++    }, scale);
++#endif
+     ImGui::SameLine();
+     const bool wideList = available >= 800 * scale;
+     if (tab == 2)
+@@ -204,8 +234,9 @@ auto drawSettings = [&] {
+     if (!controlsBusy && !popupProtected && !popupNow) {
+         if (Pressed({SDL_SCANCODE_Q}, {ImGuiKey_GamepadL1})) { tab = firstTab+(tab-firstTab+tabCount-1)%tabCount; row = 0; }
+         if (Pressed({SDL_SCANCODE_E}, {ImGuiKey_GamepadR1})) { tab = firstTab+(tab-firstTab+1)%tabCount; row = 0; }
+-        if (Back()) settingsOpen = false;
++        if (Back()) goBack = true;
+     }
++    if (goBack && !popupProtected && !popupNow) closeSettingsPage();
+     popupLastFrame = popupNow;
+     ImGui::End();
+     ImGui::PopFont(); ImGui::PopStyleColor(12); ImGui::PopStyleVar(7);
+diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
+index 67ea941..09ba563 100644
+--- a/runtime/src/settings_overlay.cpp
++++ b/runtime/src/settings_overlay.cpp
+@@ -1,4 +1,7 @@
+ #include "settings_overlay.h"
++#if defined(WIICOMPILED_GAME_RL8E54)
++#include "ar_editor.h"
++#endif
+ #include "match_benchmark.h"
+ #include "stadium_viewer.h"
+ #include "season_probe.h"
+@@ -96,6 +99,9 @@ const char* GraphicsApiDisplayName() {
+ }
+ 
+ bool g_topBarVisible = false;
++#if defined(WIICOMPILED_GAME_RL8E54)
++ActionReplay::Editor g_actionReplayEditor;
++#endif
+ bool g_exitPromptOpen = false;
+ bool g_rumbleEnabled = RuntimeConfigFile::RumbleEnabled(true);
+ int g_controllerPort = 0;
+@@ -1515,6 +1521,19 @@ void DrawTopBar() {
+         ImGui::EndMenu();
+     }
+ 
++#if defined(WIICOMPILED_GAME_RL8E54)
++    if (ImGui::BeginMenu("AR Codes")) {
++        for (const auto& entry : ActionReplay::MenuEntries()) {
++            ImGui::PushID(entry.name.c_str());
++            if (ImGui::MenuItem(entry.name.c_str(), nullptr, false, entry.valid)) {
++                g_actionReplayEditor.Open(entry);
++            }
++            ImGui::PopID();
++        }
++        ImGui::EndMenu();
++    }
++#endif
++
+     const ImGuiStyle& style = ImGui::GetStyle();
+     const float hideWidth = ImGui::CalcTextSize("Hide (F10)").x + style.FramePadding.x * 2.0f;
+     const float exitWidth = ImGui::CalcTextSize("X").x + style.FramePadding.x * 2.0f;
+@@ -1734,6 +1753,9 @@ void Draw() noexcept {
+     player_password::DrawNotice();
+     modern_postseason::draw();
+     DrawTopBar();
++#if defined(WIICOMPILED_GAME_RL8E54)
++    g_actionReplayEditor.Draw({}, 1.0f, g_topBarVisible);
++#endif
+     DrawExitPrompt();
+     controller_mapping_wizard::Draw();
+     ApplyInputBlockState();
