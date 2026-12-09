@@ -1,0 +1,189 @@
+diff --git a/aurora-main/lib/aurora.cpp b/aurora-main/lib/aurora.cpp
+index d2b1ced..4fe6fef 100644
+--- a/aurora-main/lib/aurora.cpp
++++ b/aurora-main/lib/aurora.cpp
+@@ -27,6 +27,7 @@
+ #if defined(_WIN32)
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
++#include <dwmapi.h>  // DWM_TIMING_INFO only (MLBPP_PRESENTLOG); the function is loaded at run time
+ #endif
+ 
+ #include <atomic>
+@@ -1091,6 +1092,31 @@ bool present_presentation_job(const PresentationJob& job) {
+           }
+           if (presentStatus == wgpu::Status::Success) {
+             presented = true;
++#ifdef _WIN32
++            // MLBPP_PRESENTLOG=1: which compositor refresh each present lands in (frame pacing probe).
++            static const bool presentLog = std::getenv("MLBPP_PRESENTLOG") != nullptr;
++            if (presentLog) {
++              using GetTiming = HRESULT(WINAPI*)(HWND, DWM_TIMING_INFO*);
++              static const auto getTiming = reinterpret_cast<GetTiming>(
++                  GetProcAddress(LoadLibraryA("dwmapi.dll"), "DwmGetCompositionTimingInfo"));
++              DWM_TIMING_INFO t{};
++              t.cbSize = sizeof(t);
++              LARGE_INTEGER now;
++              QueryPerformanceCounter(&now);
++              if (getTiming != nullptr && getTiming(nullptr, &t) == S_OK && t.qpcRefreshPeriod != 0) {
++                const int64_t since = now.QuadPart - static_cast<int64_t>(t.qpcVBlank);
++                const int64_t ahead = since >= 0 ? since / static_cast<int64_t>(t.qpcRefreshPeriod) : -1;
++                LARGE_INTEGER freq;
++                QueryPerformanceFrequency(&freq);
++                std::fprintf(stderr, "[present] now=%.3f vbl=%.3f vblank=%llu phase=%.3f period=%.3f frame=%u\n",
++                             1000.0 * static_cast<double>(now.QuadPart) / freq.QuadPart,
++                             1000.0 * static_cast<double>(t.qpcVBlank) / freq.QuadPart,
++                             static_cast<unsigned long long>(t.cRefresh + ahead),
++                             1000.0 * static_cast<double>(since - ahead * static_cast<int64_t>(t.qpcRefreshPeriod)) / freq.QuadPart,
++                             1000.0 * static_cast<double>(t.qpcRefreshPeriod) / freq.QuadPart, job.logicalFrame);
++              }
++            }
++#endif
+             record_successful_present(
+                 job.interpolated, job.logicalFrame, acquireDuration, encodeDuration,
+                 finishDuration, submitDuration, presentDuration,
+diff --git a/runtime/src/hle/mlb/game_camera.cpp b/runtime/src/hle/mlb/game_camera.cpp
+index 713fc9f..5e1c688 100644
+--- a/runtime/src/hle/mlb/game_camera.cpp
++++ b/runtime/src/hle/mlb/game_camera.cpp
+@@ -13,6 +13,9 @@
+ //   camera and each source camera by the caller that applies it, so the viewer can show those shots.
+ #include <array>
+ #include <atomic>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
+ #include <cmath>
+ #include <cstdint>
+ #include <cstring>
+@@ -35,6 +38,8 @@ constexpr float kPlayEye[3] = {328.6f, 184.8f, 102.7f}, kPlayTarget[3] = {0.0f,
+ constexpr float kWideEye[3] = {-570.5f, 200.0f, -560.5f}, kWideTarget[3] = {-4.8f, 5.0f, -189.1f};
+ 
+ std::mutex g_lock;
++std::atomic<int> g_lastView{-1};  // the shot the director last applied (MatchView), -1 for others
++uint32_t g_viewLr = 0;            // MLBPP_CAMLOG: who asked for the view rebuild
+ std::atomic<bool> g_override{false};
+ stadium_viewer::CameraPose g_pose{};
+ std::optional<stadium_viewer::CameraPose> g_current;
+@@ -144,11 +149,19 @@ void UpdateView(CpuContext* cpu, uint32_t cam) {
+     cpu->fpr[3].d = ReadF(dir + 8);
+     Call(cpu, kSetDirection, cam + kDirection);
+ 
+-    if (main != 0 && cam != main) return;
+-    if (g_override.load(std::memory_order_acquire)) HideShotCameras(cpu);
+     const float eye[3] = {ReadF(cam + kEye), ReadF(cam + kEye + 4), ReadF(cam + kEye + 8)};
+     const float target[3] = {ReadF(cam + kTarget), ReadF(cam + kTarget + 4), ReadF(cam + kTarget + 8)};
+     const float cot = ReadF(cam + kCot);
++    // MLBPP_CAMLOG=1: every camera view rebuild (measuring how smooth each shot moves).
++    static const bool camlog = std::getenv("MLBPP_CAMLOG") != nullptr;
++    if (camlog) {
++        static const auto t0 = std::chrono::steady_clock::now();
++        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
++        std::fprintf(stderr, "[cam] %.2f view=%d cam=%08X main=%d lr=%08X eye=%.3f,%.3f,%.3f target=%.3f,%.3f,%.3f cot=%.4f\n", ms,
++                     g_lastView.load(), cam, cam == main ? 1 : 0, g_viewLr, eye[0], eye[1], eye[2], target[0], target[1], target[2], cot);
++    }
++    if (main != 0 && cam != main) return;
++    if (g_override.load(std::memory_order_acquire)) HideShotCameras(cpu);
+     const float fovY = cot > 0.0f ? 2.0f * std::atan(1.0f / cot) * 57.29578f : 45.0f;
+     std::lock_guard<std::mutex> lock(g_lock);
+     g_current = game_camera::EyeTargetToPose(eye, target, fovY);
+@@ -239,6 +252,7 @@ std::optional<stadium_viewer::CameraPose> CurrentPose() {
+ 
+ extern "C" void MLB_CameraUpdateView_80055D24(CpuContext* ctx) {
+     const uint32_t cam = ctx->gpr[3];
++    mlb_camera_native::g_viewLr = ctx->lr;
+     mlb_camera_native::WithFrame(ctx, 0x40, [&] { mlb_camera_native::UpdateView(ctx, cam); });
+ }
+ PPC_NATIVE_OVERRIDE_VOID(80055D24, MLB_CameraUpdateView_80055D24, (CpuContext* ctx), (ctx));
+@@ -246,6 +260,7 @@ PPC_NATIVE_OVERRIDE_VOID(80055D24, MLB_CameraUpdateView_80055D24, (CpuContext* c
+ extern "C" void MLB_CameraDirector_80C779D4(CpuContext* ctx) {
+     using namespace mlb_camera_native;
+     const uint32_t director = ctx->gpr[3], source = ctx->gpr[4];
++    g_lastView.store(ViewOfCaller(ctx->lr));
+     if (const int view = ViewOfCaller(ctx->lr); view >= 0 && source != 0) {
+         g_sources[static_cast<size_t>(view)].store(source);
+         g_director.store(director);
+diff --git a/runtime/src/hle/vi.cpp b/runtime/src/hle/vi.cpp
+index ee2c72b..40634e2 100644
+--- a/runtime/src/hle/vi.cpp
++++ b/runtime/src/hle/vi.cpp
+@@ -18,6 +18,7 @@
+ #include <chrono>
+ #include <cstdint>
+ #include <cstdio>
++#include <cstdlib>
+ #include <iostream>
+ #include <mutex>
+ #include <thread>
+@@ -27,6 +28,7 @@
+ #define WIN32_LEAN_AND_MEAN
+ #endif
+ #include <windows.h>
++#include <dwmapi.h>  // DWM_TIMING_INFO; the function is loaded at run time (DisplayLockNudge)
+ #endif
+ 
+ #include <aurora/aurora.h>
+@@ -249,6 +251,54 @@ void EnsureInitializedLocked() {
+     WriteGuestStateLocked();
+ }
+ 
++// Display lock. The retrace grid is a host timer (16666 us) and Aurora presents never wait for vsync,
++// so each frame reaches the display at whatever phase of its refresh the grid happens to be in. The
++// grid and the monitor differ by about a microsecond per frame: the phase drifts ~1 ms a minute, and
++// while the presents (spread over ~4 ms) straddle a refresh boundary some refreshes repeat a frame
++// and the next skips one, which reads as judder in fast pans (the play camera). This keeps each
++// retrace boundary at a fixed phase of the compositor's refresh grid (DwmGetCompositionTimingInfo),
++// moving it at most kMaxSlew per frame, so the presents (boundary + 6.5 ms + the Present call) sit in
++// the middle of a refresh. Only when a whole number of refreshes matches the retrace interval within
++// 0.25 % (60 Hz, 120 Hz, 59.94 Hz...); MLBPP_VBLANK_LOCK=0 turns it off.
++std::chrono::nanoseconds DisplayLockNudge(Clock::time_point boundary, std::chrono::microseconds interval) {
++#if defined(_WIN32)
++    static const bool enabled = [] {
++        const char* env = std::getenv("MLBPP_VBLANK_LOCK");
++        return env == nullptr || env[0] != '0';
++    }();
++    using GetTiming = HRESULT(WINAPI*)(HWND, DWM_TIMING_INFO*);
++    static const auto getTiming = enabled ? reinterpret_cast<GetTiming>(GetProcAddress(
++                                                LoadLibraryA("dwmapi.dll"), "DwmGetCompositionTimingInfo"))
++                                          : nullptr;
++    if (getTiming == nullptr) return {};
++    DWM_TIMING_INFO t{};
++    t.cbSize = sizeof(t);
++    LARGE_INTEGER qpcNow, freq;
++    QueryPerformanceCounter(&qpcNow);
++    const auto clockNow = Clock::now();
++    if (getTiming(nullptr, &t) != S_OK || t.qpcRefreshPeriod == 0) return {};
++    QueryPerformanceFrequency(&freq);
++    const auto qpcToNs = [&](int64_t ticks) { return static_cast<int64_t>(static_cast<double>(ticks) * 1e9 / freq.QuadPart); };
++    const int64_t period = qpcToNs(static_cast<int64_t>(t.qpcRefreshPeriod));
++    const int64_t intervalNs = std::chrono::duration_cast<std::chrono::nanoseconds>(interval).count();
++    const int64_t refreshes = (intervalNs + period / 2) / period;
++    if (period <= 0 || refreshes < 1 || std::llabs(refreshes * period - intervalNs) * 400 > intervalNs) return {};
++    constexpr int64_t kPresentAfterBoundary = 7'500'000;  // Aurora's 6.5 ms offset + the Present call
++    constexpr int64_t kMaxSlew = 50'000;
++    const auto vblank = clockNow - std::chrono::nanoseconds(qpcToNs(qpcNow.QuadPart - static_cast<int64_t>(t.qpcVBlank)));
++    const int64_t sinceVblank = std::chrono::duration_cast<std::chrono::nanoseconds>(boundary - vblank).count();
++    const auto mod = [period](int64_t v) { return ((v % period) + period) % period; };
++    const int64_t phase = mod(sinceVblank), wanted = mod(period / 2 - kPresentAfterBoundary);
++    int64_t error = mod(wanted - phase);
++    if (error > period / 2) error -= period;
++    return std::chrono::nanoseconds(std::clamp(error, -kMaxSlew, kMaxSlew));
++#else
++    (void)boundary;
++    (void)interval;
++    return {};
++#endif
++}
++
+ // GXRenderModeObj::viTVmode encodes the output family (0 NTSC, 1 PAL, 2 MPAL,
+ // 5 EURGB60) in bits [4:2].
+ uint32_t ExtractTvFormat(uint32_t tvMode) {
+@@ -305,7 +355,7 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
+         g_vi.fieldOdd = !g_vi.fieldOdd;
+         g_vi.currentFrameBuffer = g_vi.nextFrameBuffer;
+         currentFb = g_vi.currentFrameBuffer;
+-        g_vi.lastRetrace = retraceStamp;
++        g_vi.lastRetrace = retraceStamp + DisplayLockNudge(retraceStamp, g_vi.retraceInterval);
+         retraceValue = g_vi.retraceCount;
+         preCb = g_vi.preRetraceCallback;
+         postCb = g_vi.postRetraceCallback;

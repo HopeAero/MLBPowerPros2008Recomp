@@ -1,0 +1,10 @@
+# Trace groups for the debug console (docs/depuracion.md): "name addr addr ..." (hex).
+# Copy to <user data>/debug/groups.txt, then "trace-group NAME". Addresses from docs/ingenieria-inversa.md.
+# A function the runtime replaces with a native one (REGISTER_NATIVE_FUNCTION_AS) is not traced.
+scene 8064F1E0 8061459C 8064E160
+match-build 8067275C 80973828 80672CDC 80650AD8 806EFD34
+season-day 80B4E564 80B74BB4 80B4CA10 80BA1FD4 80B72A84 80B4A730
+season-import 80C14378 80C05EA8 80BB152C 80BB1764 80BB1404 80BB14A4 80C1327C
+season-names 80B2EAF8 80B2EFF0 80B312F0 80B2F620 80B2F1C4
+life-two-way 80A2F88C 80B06888 80887900 80887C48 808880FC 80A372C0
+arrange 8059E108 8059E2E8 805BC460 807B34FC 807B336C

@@ -36,10 +36,10 @@ index 549417e..3d43b99 100644
  }
 diff --git a/runtime/src/hle/mlb/two_way.cpp b/runtime/src/hle/mlb/two_way.cpp
 new file mode 100644
-index 0000000..83faaac
+index 0000000..889e06c
 --- /dev/null
 +++ b/runtime/src/hle/mlb/two_way.cpp
-@@ -0,0 +1,1604 @@
+@@ -0,0 +1,1820 @@
 +// The two-way player rule ("Ohtani rule", MLB since 2022), behind [season] two_way_player: with the DH,
 +// a starting pitcher can also be the DH and keep batting after he leaves the mound.
 +//
@@ -86,6 +86,7 @@ index 0000000..83faaac
 +int LifeStarter(uint32_t entries, uint32_t players, uint32_t count);
 +void LifeDrillSwitch(CpuContext* ctx, uint32_t pad);
 +void LifeMenuSwitch(CpuContext* ctx, uint32_t pad, uint32_t lr, uint32_t self);
++bool LifeShopSwitch(CpuContext* ctx, uint32_t pad, uint32_t lr, uint32_t self);
 +void LifeDrillPicked();
 +bool LifePitcherOnly(uint32_t players, uint8_t index);
 +int LifeTwoWay(uint32_t players, uint8_t index);  // -1: not the MLB Life player
@@ -501,6 +502,10 @@ index 0000000..83faaac
 +    const uint32_t lr = ctx->lr, panel = ctx->gpr[31], pad = ctx->gpr[3];
 +    LifeDrillSwitch(ctx, pad);
 +    LifeMenuSwitch(ctx, pad, lr, panel);
++    if (LifeShopSwitch(ctx, pad, lr, panel)) {
++        ctx->gpr[3] = 0;  // X switched the shop's list: not an A this frame
++        return;
++    }
 +    ctx->gpr[3] = pad, ctx->gpr[4] = 4;
 +    Call(ctx, 0x805EEB70u, InvokeDirectCpu<0x805EEB70u>);
 +    if (ctx->gpr[3] != 0) LifeDrillPicked();
@@ -1024,10 +1029,11 @@ index 0000000..83faaac
 +// only and answers; the answer is taken when the copy jumps to it (0x80B5C334). Copies and texts live in
 +// the top of MEM2 the IOS keeps (unused here), in the game's font codes (ASCII + 0x9B; 0 space, 3 comma,
 +// 4 period, 8 question mark, 0x1D hyphen, 0x26 apostrophe, 0xD000 new line, 0xFFFF end).
-+constexpr uint32_t kTalkArea = 0x97FFF000u, kTalkTexts = kTalkArea + 0x400;
++// The Practice Alone question (below) is a third script there, at kTalkArea + 0x400.
++constexpr uint32_t kTalkArea = 0x97FFF000u, kTalkTexts = kTalkArea + 0x600;
 +constexpr uint32_t kTextBase = 30001;  // private text ids, only for the copies
 +enum TalkText : uint32_t { kTxLabel, kTxQuestion, kTxTwoWay, kTxBatter, kTxPitcher, kTxAckTwoWay, kTxAckBatter, kTxAckPitcher,
-+                          kTxNotYet, kTxNotYetArm, kTexts };
++                          kTxNotYet, kTxNotYetArm, kTxAlone, kTxAloneBat, kTxAlonePitch, kTexts };
 +const char* const kTalkStrings[kTexts] = {
 +    "    About my two-way role.",
 +    "Your two-way role, eh?|How do you want to play|for us now?",
@@ -1039,6 +1045,9 @@ index 0000000..83faaac
 +    "Ok, just pitching then.|You won't bat for now.|Tell me if that changes.",
 +    "Two-way, eh? Not with that|bat yet. Work on your|hitting and ask me again.",
 +    "Two-way, eh? I've never seen|you on a mound. Learn to|pitch and ask me again.",
++    "Practice on my own today.|What should I work on?",
++    "    Batting",
++    "    Pitching",
 +};
 +
 +struct TalkCopy {
@@ -1193,8 +1202,177 @@ index 0000000..83faaac
 +    Sound(ctx, 0x1001);
 +    std::fprintf(stderr, "[two-way] MLB Life menu: %s stats\n", g_menuBatter ? "batter" : "pitcher");
 +}
++
++// His role today, outside a practice: the one he chose, or (two-way) pitcher on a day he pitched.
++bool TodayBatter() { return LifeRole() != Role::TwoWay ? LifeRole() == Role::Batter : !g_pitched; }
++
++// PRACTICE ALONE (FREE, action 16): 0x809DF54C works it all out at once when it is picked (no arguments;
++// its only caller returns to 0x809AA1A8, then plays the queued scripts in scene 355): it asks
++// 0x80A2F88C four times (returning to 0x809DF560 the scripts, 0x80A3E54C the practice items, 0x80A3DBEC
++// and 0x80A3E0DC the gains), and queues its scripts. A two-way player with the two-way role is asked
++// first: 0x809DF54C only queues the question (bank 3, kAloneScript, a script made here), and its answer,
++// taken when the question jumps to it (0x80B5C334), runs the original with that role. Scene 355 looks at
++// the queue again after each script, so the practice's scripts play right after the question.
++constexpr uint32_t kAloneScript = 1000, kAloneCode = kTalkArea + 0x400;
++constexpr uint32_t kAloneBat = 40, kAlonePitch = 41;  // the answers' PCs
++bool g_alonePending = false;
++
++void MakeAlone() {
++    // The player thinking aloud (speaker 0, as 3:211 "I ran my own practice"), then two rows. No operand
++    // may be 35 or 36 (see MakeTalk).
++    std::vector<uint32_t> w = {28, 19, 0, kTextBase + kTxAlone, 24, 3, 0, 1, 34, 8,
++                               36, kTextBase + kTxAloneBat, 33, kAloneBat, 36, kTextBase + kTxAlonePitch, 33, kAlonePitch, 35, 25};
++    w.resize(kAlonePitch + 1, 29);
++    for (uint32_t i = 0; i < w.size(); ++i) Memory::Write32(kAloneCode + i * 4, w[i]);
++}
++
++bool AloneAsks(CpuContext* ctx) { return LifeMode() && LifeRole() == Role::TwoWay && LifeAbility(ctx).TwoWay(); }
++
++// THE SHOP (FREE > PURCHASE, scene 347): opening, 0x809BC870 builds the stock at scene + kStock with
++// 0x80A3E79C (returning to 0x809BC890; its seed is the day's, so the same day gives the same picks), whose
++// practice items and manuals ask 0x80A2F88C (returning to 0x80A3F8B4 and 0x80A3FE00); then 0x809BCB48
++// makes one icon per item (0x809BD510) and 0x809BD278 (returning to 0x809BC8A8) fills the tab. For a
++// two-way player both lists are built there, the longer one in the stock while its icons are made, and the
++// day's role shown; X on the list (tab 0 idle, asking for A returning to 0x809BD994 with the scene in r31) shows
++// the other. The stock is a block list of u32 item ids: +4 count, +8 blocks, +16 its own node (+20 next,
++// +24 previous: itself while there is one block), +28 the ids, 64 a block, 288 bytes.
++constexpr uint32_t kStock = 15044, kStockBytes = 288, kStockIcons = 15636, kStockGrid = 16736;
++constexpr uint32_t kShopStockReturn = 0x809BC890u, kShopTabReturn = 0x809BC8A8u, kShopAsk = 0x809BD994u;
++constexpr uint32_t kShopPracticeAsk = 0x80A3F8B4u, kShopManualAsk = 0x80A3FE00u;
++uint32_t g_shopScene = 0, g_shopIcons = 0, g_shopTick = 0;
++bool g_shopBatter = false, g_shopBuilding = false, g_shopBuildBatter = false;
++std::array<std::array<uint8_t, kStockBytes>, 2> g_shopLists{};  // [0] pitcher, [1] batter
++
++bool SaveStock(uint32_t stock, std::array<uint8_t, kStockBytes>& out) {
++    if (Memory::Read32(stock + 8) != 1 || Memory::Read32(stock + 4) > 64 || Memory::Read32(stock + 20) != stock + 16 ||
++        Memory::Read32(stock + 24) != stock + 16)
++        return false;  // ponytail: more than 64 items (a second block) keeps the game's one list
++    for (uint32_t i = 0; i < kStockBytes; ++i) out[i] = Memory::Read8(stock + i);
++    return true;
++}
++
++uint32_t StockCount(const std::array<uint8_t, kStockBytes>& s) {
++    return uint32_t(s[4]) << 24 | uint32_t(s[5]) << 16 | uint32_t(s[6]) << 8 | s[7];
++}
++
++void LoadStock(uint32_t stock, const std::array<uint8_t, kStockBytes>& in) {
++    for (uint32_t i = 0; i < kStockBytes; ++i) Memory::Write8(stock + i, in[i]);
++}
++
++void SetVisible(CpuContext* ctx, uint32_t node, bool visible) {
++    const uint32_t fn = Memory::Read32(Memory::Read32(node) + 0x10), lr = ctx->lr;
++    ctx->gpr[3] = node, ctx->gpr[4] = visible ? 1 : 0, ctx->ctr = fn, ctx->lr = fn;
++    InvokeIndirectCpu(fn, ctx);
++    ctx->lr = lr;
++}
++
++// The list `batter` in the stock, its icons (the ones past its end hidden) and the grid's size, as
++// 0x809BD510 leaves them; `refresh`: the tab filled again (0x809BE1C0: cursor, description, scroll bar).
++void ShopShow(CpuContext* ctx, bool batter, bool refresh) {
++    const uint32_t scene = g_shopScene, stock = scene + kStock;
++    LoadStock(stock, g_shopLists[batter]);
++    const uint32_t count = Memory::Read32(stock + 4);
++    for (uint32_t i = 0; i < g_shopIcons; ++i) {
++        const uint32_t icon = Memory::Read32(Get(ctx, InvokeDirectCpu<0x809BE1BCu>, 0x809BE1BCu, scene + kStockIcons, i));
++        if (!Memory::Contains(icon, 0x100)) continue;
++        if (i < count) Get(ctx, InvokeDirectCpu<0x80A092F0u>, 0x80A092F0u, icon, Memory::Read32(stock + 28 + i * 4));
++        SetVisible(ctx, icon, i < count);
++    }
++    ctx->gpr[3] = scene + kStockGrid, ctx->gpr[4] = count, ctx->gpr[5] = 7, ctx->gpr[6] = 1, ctx->gpr[7] = 0;
++    Call(ctx, 0x805F76D0u, InvokeDirectCpu<0x805F76D0u>);
++    Memory::Write32(scene + kStockGrid + 56, 1);
++    Memory::Write32(scene + kStockGrid + 64, 4);
++    if (refresh) Get(ctx, InvokeDirectCpu<0x809BE1C0u>, 0x809BE1C0u, scene);
++}
++
++bool LifeShopSwitch(CpuContext* ctx, uint32_t pad, uint32_t lr, uint32_t self) {
++    if (lr != kShopAsk || !g_shopScene || self != g_shopScene || !LifeMode()) return false;
++    ++g_shopTick;
++    ctx->gpr[3] = pad, ctx->gpr[4] = kButtonX;
++    Call(ctx, 0x805EEB70u, InvokeDirectCpu<0x805EEB70u>);
++    if (ctx->gpr[3] == 0) return false;
++    g_shopBatter = !g_shopBatter;
++    ShopShow(ctx, g_shopBatter, true);
++    Sound(ctx, 4100);  // the shop's tab change
++    std::fprintf(stderr, "[two-way] MLB Life shop: %s items%c", g_shopBatter ? "batter" : "pitcher", 10);
++    return true;
++}
 +}  // namespace
 +}  // namespace two_way
++
++// Original bodies of the wrapped functions below.
++extern "C" void func_809DF54C(CpuContext*);
++extern "C" void func_80A3E79C(CpuContext*);
++extern "C" void func_809BD278(CpuContext*);
++
++extern "C" void MLB_PracticeAlone_809DF54C(CpuContext* ctx) {
++    using namespace two_way;
++    const CpuContext input = *ctx;
++    const bool asks = AloneAsks(ctx);
++    *ctx = input;
++    if (asks) {
++        MakeAlone();
++        WriteTalkTexts();
++        ctx->gpr[3] = kAloneScript, ctx->gpr[4] = 0;
++        Call(ctx, 0x809D9F74u, InvokeDirectCpu<0x809D9F74u>);  // queues bank 3's script (r4 0: the main queue)
++        g_alonePending = true;
++        std::fprintf(stderr, "[two-way] MLB Life practice alone: batter or pitcher?%c", 10);
++        return;
++    }
++    const bool inPractice = g_inPractice;
++    g_inPractice = false;  // a drill list's pick is not this practice's: his role decides
++    func_809DF54C(ctx);
++    g_inPractice = inPractice;
++}
++REGISTER_NATIVE_FUNCTION_AS(0x809DF54C, MLB_PracticeAlone_809DF54C, "MLB_PracticeAlone_809DF54C");
++
++extern "C" void MLB_ShopStock_80A3E79C(CpuContext* ctx) {
++    using namespace two_way;
++    if (ctx->lr != kShopStockReturn) {
++        func_80A3E79C(ctx);
++        return;
++    }
++    g_shopScene = 0;
++    const CpuContext input = *ctx;  // LifeAbility calls into the game (r3 is the stock)
++    const bool twoWay = LifeMode() && LifeAbility(ctx).TwoWay();
++    *ctx = input;
++    if (!twoWay) {
++        func_80A3E79C(ctx);
++        return;
++    }
++    const uint32_t stock = input.gpr[3];
++    const bool today = TodayBatter();
++    bool saved = true;
++    for (const bool batter : {!today, today}) {  // the day's list last: the game's own if one cannot be kept
++        *ctx = input;
++        g_shopBuilding = true, g_shopBuildBatter = batter;
++        func_80A3E79C(ctx);
++        g_shopBuilding = false;
++        saved = SaveStock(stock, g_shopLists[batter]) && saved;
++    }
++    if (!saved) {
++        std::fprintf(stderr, "[two-way] MLB Life shop: one list only (stock layout)%c", 10);
++        return;
++    }
++    const uint32_t pitcher = StockCount(g_shopLists[0]), batter = StockCount(g_shopLists[1]);
++    const bool longer = batter > pitcher;
++    LoadStock(stock, g_shopLists[longer]);  // its icons are made next
++    g_shopScene = stock - kStock, g_shopIcons = std::max(pitcher, batter), g_shopBatter = today;
++    std::fprintf(stderr, "[two-way] MLB Life shop: %u pitcher / %u batter items, %s first (X switches)%c", pitcher, batter,
++                 today ? "batter" : "pitcher", 10);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80A3E79C, MLB_ShopStock_80A3E79C, "MLB_ShopStock_80A3E79C");
++
++extern "C" void MLB_ShopTabs_809BD278(CpuContext* ctx) {
++    using namespace two_way;
++    if (ctx->lr == kShopTabReturn && g_shopScene && ctx->gpr[3] == g_shopScene) {
++        const CpuContext input = *ctx;
++        ShopShow(ctx, g_shopBatter, false);  // the day's list, before the tab is filled
++        *ctx = input;
++    }
++    func_809BD278(ctx);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x809BD278, MLB_ShopTabs_809BD278, "MLB_ShopTabs_809BD278");
 +
 +// 0x80B5C0E4 (interpreter): readies its script, as the original: the bank's descriptor (virtual +0x20)
 +// gives the pack and its script table, and the script's code goes to +0x40. The manager's talk with a
@@ -1202,6 +1380,12 @@ index 0000000..83faaac
 +extern "C" void MLB_ScriptStart_80B5C0E4(CpuContext* ctx) {
 +    using namespace two_way;
 +    const uint32_t vm = ctx->gpr[3], lr = ctx->lr, script = Memory::Read32(vm + 0x50);
++    if (Memory::Read32(vm) == 0x80E732D0u && Memory::Read32(vm + 0x54) == 3 && script == kAloneScript) {
++        Memory::Write32(vm + 0x40, kAloneCode);  // the Practice Alone question: not in the bank's table
++        Memory::Write8(vm + 0x60, 0);
++        Memory::Write32(vm + 0x44, 4);
++        return;
++    }
 +    const uint32_t describe = Memory::Read32(Memory::Read32(vm) + 0x20);
 +    ctx->gpr[3] = vm, ctx->ctr = describe, ctx->lr = describe;
 +    InvokeIndirectCpu(describe, ctx);
@@ -1235,7 +1419,8 @@ index 0000000..83faaac
 +extern "C" void MLB_ScriptText_80B599F0(CpuContext* ctx) {
 +    using namespace two_way;
 +    const uint32_t vm = ctx->gpr[3], id = ctx->gpr[4], lr = ctx->lr;
-+    if (id >= kTextBase && id < kTextBase + kTexts && TalkOf(Memory::Read32(vm + 0x40))) {
++    const uint32_t code = Memory::Read32(vm + 0x40);
++    if (id >= kTextBase && id < kTextBase + kTexts && (TalkOf(code) || code == kAloneCode)) {
 +        ctx->gpr[3] = TalkText(id);
 +        return;
 +    }
@@ -1258,6 +1443,18 @@ index 0000000..83faaac
 +    if (const TalkCopy* talk = TalkOf(code))
 +        for (uint32_t i = 0; i < 3; ++i)
 +            if (pc == talk->answers[i]) SetLifeRole(static_cast<Role>(i));
++    // The Practice Alone answer: the practice, with that role (its scripts queue after the question).
++    if (code == kAloneCode && g_alonePending && (pc == kAloneBat || pc == kAlonePitch)) {
++        g_alonePending = false;
++        const CpuContext input = *ctx;
++        // Batter(), for the four questions and the growth panel its scripts show; kept as a drill
++        // list's pick is, until his next game.
++        g_inPractice = true, g_practiceBatter = pc == kAloneBat;
++        std::fprintf(stderr, "[two-way] MLB Life practice alone: %s%c", g_practiceBatter ? "batting" : "pitching", 10);
++        ctx->lr = 0x809AA1A8u;
++        func_809DF54C(ctx);
++        *ctx = input;
++    }
 +}
 +PPC_NATIVE_OVERRIDE_VOID(80B5C334, MLB_ScriptJump_80B5C334, (CpuContext* ctx), (ctx));
 +
@@ -1320,6 +1517,10 @@ index 0000000..83faaac
 +        Call(ctx, 0x80B06888u, InvokeDirectCpu<0x80B06888u>);
 +    }
 +    const uint32_t pitcher = ctx->gpr[3];
++    if (g_shopBuilding && (lr == kShopPracticeAsk || lr == kShopManualAsk)) {  // the shop's other list
++        ctx->gpr[3] = g_shopBuildBatter ? 0 : 1;
++        return;
++    }
 +    // The new-career finalizer also runs with 0x81048D84 clear, after assigning the second aptitude.
 +    if (lr >= 0x80A20FB8u && lr < 0x80A240A8u) {
 +        ctx->gpr[3] = g_creationBatter ? 0 : pitcher;
@@ -1360,6 +1561,13 @@ index 0000000..83faaac
 +        LifeDh()) {
 +        const bool twoWay = LifeAbility(ctx).TwoWay();  // (clobbers r3)
 +        ctx->gpr[3] = twoWay ? 0 : 1;
++        return;
++    }
++    // An item's description (0x80A08E98, returning to 0x80A08EB8; its frame keeps its caller's return at
++    // +20) in the shop (0x809BE520): the list shown.
++    if (lr == 0x80A08EB8u && g_shopScene && Memory::Read32(ctx->gpr[1] + 20) == 0x809BE520u && LifeMode() &&
++        id == LifeId()) {
++        ctx->gpr[3] = g_shopBatter ? 0 : 1;
 +        return;
 +    }
 +    if (lr != 0x8098B994u || !g_inPractice || !LifeMode() || id != LifeId()) return;
@@ -1599,6 +1807,8 @@ index 0000000..83faaac
 +}
 +
 +// Where the game's picture is in the window, as player_password.cpp has it.
++constexpr float kShopHelpLeft = 925.0f, kShopHelpTop = 1006.7f;  // after Move CRS (A, B, Move CRS)
++
 +ImVec4 GameRect(const ImVec2& window) {
 +    const float aspect = !RuntimeConfigFile::WidescreenEnabled(true) ? 4.0f / 3.0f
 +                         : MkwForceAspect169Requested()              ? 16.0f / 9.0f
@@ -1618,7 +1828,13 @@ index 0000000..83faaac
 +    menuIdle = g_menuTick != lastTick ? 0 : menuIdle + 1;
 +    lastTick = g_menuTick;
 +    const bool menu = menuIdle < 5;
-+    const bool open = (g_drillOpen || menu) && LifeMode();
++    // The shop's list too, while it asks for A (LifeShopSwitch counts it; not in its dialogs).
++    static uint32_t lastShop = 0;
++    static int shopIdle = 99;
++    shopIdle = g_shopTick != lastShop ? 0 : shopIdle + 1;
++    lastShop = g_shopTick;
++    const bool shop = shopIdle < 5 && g_shopScene;
++    const bool open = (g_drillOpen || menu || shop) && LifeMode();
 +    if (!open) {
 +        frames = tries = 0;
 +        return;
@@ -1636,8 +1852,8 @@ index 0000000..83faaac
 +    const float sx = game.z / 1920.0f, sy = game.w / 1080.0f, tx = 3.67f * sx, ty = 2.3f * sy;
 +    const auto at = [&](float x, float y) { return ImVec2(game.x + x * sx, game.y + y * sy); };
 +    ImDrawList* dl = ImGui::GetForegroundDrawList();
-+    const float left = g_drillOpen ? 701.0f : 1362.0f;
-+    const ImVec2 button = at(left, 1006.7f), label = at(left + 79.0f, 1008.8f);
++    const float left = g_drillOpen ? 701.0f : shop ? kShopHelpLeft : 1362.0f, top = shop ? kShopHelpTop : 1006.7f;
++    const ImVec2 button = at(left, top), label = at(left + 79.0f, top + 2.1f);
 +    dl->AddImage(g_buttons.texture, button, ImVec2(button.x + 21 * tx, button.y + 25 * ty), ImVec2(103 / 128.0f, 25 / 128.0f),
 +                 ImVec2(124 / 128.0f, 50 / 128.0f));
 +    dl->AddImage(g_labels.texture, label, ImVec2(label.x + 56 * tx, label.y + 22 * ty), ImVec2(0.0f, 110 / 512.0f),

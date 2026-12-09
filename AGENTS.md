@@ -16,6 +16,7 @@ Python is 3.12, run isolated (`python -I`); runtime test targets build in `local
 | Change | Check |
 |---|---|
 | Anything to commit or publish | `python -I tools/check_no_game_data.py --all` |
+| `tools/roster/*.py` (roster conversion, Dolphin tool) | `python -I tools/roster/test_dolphin_roster.py` and `test_voice_passthrough.py`; for the conversion, compare `game_data.pack` byte for byte with the runtime / PowerUp+ export |
 | `tools/update_manifest.py`, the piece list, `Make-Payload.ps1` / `Make-Release.ps1` | `python -I tools/test_update_manifest.py` |
 | `tools/setup/Update.ps1`, `LocalBuild.ps1`, `ProgramItems.ps1` | `python -I tools/test_update_ps1.py` |
 | `tools/linux/update.sh`, `build.sh` (`--stage`, `--from-kit`), `make-kits.sh` | `bash tools/linux/test_update.sh` (Linux or WSL) |

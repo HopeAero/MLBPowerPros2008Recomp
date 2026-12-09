@@ -1,0 +1,68 @@
+--- a/configure.py
++++ b/configure.py
+@@ -247,7 +247,7 @@
+     "-sdata2 0",
+ ]
+ 
+-config.linker_version = "Wii/1.3"
++config.linker_version = "GC/2.6"
+ config.shift_jis = False
+ config.rel_empty_file = "REL/empty.c"
+ 
+@@ -293,7 +293,7 @@
+         "cflags": cflags_base,
+         "progress_category": "game",
+         "objects": [
+-            Object(NonMatching, "auto/text_80007360.c", extra_cflags=["-O4,s"]),
++            Object(NonMatching, "auto/text_80007360.c", mw_version="Wii/1.3", extra_cflags=["-O4,s"]),
+             Object(NonMatching, "auto/text_8000DCA0.c"),
+             Object(NonMatching, "auto/text_8000E198.c"),
+             Object(NonMatching, "auto/text_8000EA88.c"),
+--- a/config/RL8E54/config.yml
++++ b/config/RL8E54/config.yml
+@@ -4,7 +4,7 @@
+ hash: b759c1ae3aac79cf51b41f2e17cbe1841323670e
+ symbols: config/RL8E54/symbols.txt
+ splits: config/RL8E54/splits.txt
+-mw_comment_version: 14
++mw_comment_version: 11
+ detect_objects: true
+ detect_strings: true
+ write_asm: true
+@@ -13,3 +13,6 @@
+   hash: b64d63327297a1c08304930395b198e6732e982b
+   symbols: config/RL8E54/rels/ovl_main/symbols.txt
+   splits: config/RL8E54/rels/ovl_main/splits.txt
++  block_relocations:
++  - source: .text:0x0031D80C
++  - source: .text:0x0031D844
+--- a/.decomp.wtf.json
++++ b/.decomp.wtf.json
+@@ -2,7 +2,7 @@
+   "created": "from scratch",
+   "platform": "wii",
+   "version": "RL8E54",
+-  "compiler": "Wii/1.3",
++  "compiler": "GC/2.6",
+   "game": {
+     "what": "your copy of the game",
+     "path": "orig/RL8E54/MLB Power Pros 2008 (USA).iso",
+@@ -24,13 +24,11 @@
+       "D:\\MLBPowerPros2008Recomp\\local\\tools\\decompdecomp\\sjiswrap\\sjiswrap.exe"
+     ],
+     [
+-      "ninja",
+-      "all_source",
+-      "build/RL8E54/report.json"
++      "ninja"
+     ]
+   ],
+   "rebuild": {
+-    "identical": false,
+-    "detail": "2 files differ: main.dol, ovl_main.rel"
++    "identical": true,
++    "detail": "main.dol and ovl_main.rel are byte-identical"
+   }
+-}
+\ No newline at end of file
++}

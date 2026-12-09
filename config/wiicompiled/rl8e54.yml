@@ -37,6 +37,9 @@ translation:
     path: config/wiicompiled/rl8e54-functions.map
   # Measure instead of aborting on the first unsupported instruction.
   allow_unsupported_instructions: true
+  # Each function starts with MKW_TRACE_ENTER (ppc_runtime.h): the debug console turns traces on
+  # per function without rebuilding (docs/depuracion.md). Needs the wiicompiled-debug-console patch.
+  trace_entries: true
   # Season mode cap compares (index 9 = last season, 10 = number of seasons), found by
   # tools/season_cap_sites.py; the runtime answers them from the SEASONS option
   # (hle/mlb/season_cap.cpp, docs/superpowers/plans/2026-10-19-season-20-build.md).
@@ -102,6 +105,30 @@ translation:
     - {address: 0x80979F44, expect: 89}
     - {address: 0x80979F50, expect: 89}
     - {address: 0x80979F54, expect: 68}
+    # Team select grid (vtable 0x80D9D388): one cell pointer per list place in a fixed array at
+    # +0x4D0 (68 places). With Success teams in Exhibition the runtime moves the array to the end of a
+    # larger object, so the list fits ten more places (hle/mlb/success_teams.cpp, GridImmediate).
+    - {address: 0x807B8CD8, expect: 3344} # li r3, 0xD10: the grid's allocation (0x807B8CA0)
+    - {address: 0x807B9194, expect: 68}   # destructor 0x807B90EC: cmpwi over the places
+    - {address: 0x807B8EC0, expect: 1232} # constructor 0x807B8D5C clears the array
+    - {address: 0x807B8F58, expect: 1232}
+    - {address: 0x807B9160, expect: 1232} # destructor
+    - {address: 0x807B9188, expect: 1232}
+    - {address: 0x807B95D4, expect: 1232} # 0x807B933C fills the cells
+    - {address: 0x807B95E4, expect: 1232}
+    - {address: 0x807B95F8, expect: 1232}
+    - {address: 0x807B9624, expect: 1232}
+    - {address: 0x807B9628, expect: 1232}
+    - {address: 0x807B9638, expect: 1232}
+    - {address: 0x807B9668, expect: 1232}
+    - {address: 0x807B98C0, expect: 1232}
+    - {address: 0x807B98D0, expect: 1232}
+    - {address: 0x807BA128, expect: 1232} # cell readers 0x807BA118, 0x807BA14C, 0x807BA1E8, 0x807BB494
+    - {address: 0x807BA178, expect: 1232}
+    - {address: 0x807BA214, expect: 1232}
+    - {address: 0x807BB4F0, expect: 1232}
+    - {address: 0x807BB5B0, expect: 1232}
+    - {address: 0x807BB600, expect: 1232}
 
 runtime:
   # Rebound by tools/wiicompiled_rebind.py; unbound hooks are invisible here.

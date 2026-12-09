@@ -1,0 +1,746 @@
+diff --git a/runtime/CMakeLists.txt b/runtime/CMakeLists.txt
+index b50df2b..6fc6d74 100644
+--- a/runtime/CMakeLists.txt
++++ b/runtime/CMakeLists.txt
+@@ -475,6 +475,10 @@ add_executable(mkw_debug_console_tests "${CMAKE_CURRENT_LIST_DIR}/tests/debug_co
+ target_compile_features(mkw_debug_console_tests PRIVATE cxx_std_20)
+ target_include_directories(mkw_debug_console_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+ add_test(NAME mkw_debug_console_tests COMMAND mkw_debug_console_tests)
++add_executable(mkw_season_retire_tests "${CMAKE_CURRENT_LIST_DIR}/tests/season_retire_tests.cpp")
++target_compile_features(mkw_season_retire_tests PRIVATE cxx_std_20)
++target_include_directories(mkw_season_retire_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
++add_test(NAME mkw_season_retire_tests COMMAND mkw_season_retire_tests)
+ add_executable(mkw_season_schedule_tests "${CMAKE_CURRENT_LIST_DIR}/tests/season_schedule_tests.cpp")
+ target_compile_features(mkw_season_schedule_tests PRIVATE cxx_std_20)
+ target_include_directories(mkw_season_schedule_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
+index cf4fb13..3d6edad 100644
+--- a/runtime/include/runtime_config.h
++++ b/runtime/include/runtime_config.h
+@@ -43,6 +43,7 @@ struct RuntimeUserConfig {
+     std::optional<bool> autoMipmaps;
+     std::optional<uint32_t> msaa;
+     std::optional<uint32_t> maxSeasons;  // [season] max_seasons: 10 (original), 20 or 0 (no limit)
++    std::optional<uint32_t> retireAge;   // [season] retire_age: 35..50, used past 10 seasons (season_retire.h)
+     std::optional<bool> universalDh;     // [season] universal_dh: the DH in every Season mode game
+     std::optional<bool> modernLeagues;   // [season] modern_leagues: Houston in the AL West (15 and 15)
+     std::optional<bool> modernPostseason;  // [season] modern_postseason: 12-team format for new games
+@@ -485,6 +486,9 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+         value && (*value == 10 || *value == 20 || *value == 0)) {
+         config.maxSeasons = *value;
+     }
++    if (auto value = FindConfigUint(document, "season", "retire_age"); value && *value >= 35 && *value <= 50) {
++        config.retireAge = *value;
++    }
+     config.universalDh = FindConfigValue<bool>(document, "season", "universal_dh");
+     config.modernLeagues = FindConfigValue<bool>(document, "season", "modern_leagues");
+     config.modernPostseason = FindConfigValue<bool>(document, "season", "modern_postseason");
+@@ -987,6 +991,10 @@ inline uint32_t MaxSeasons(uint32_t fallback = 10) {
+     return Get().maxSeasons.value_or(fallback);
+ }
+ 
++inline uint32_t RetireAge(uint32_t fallback = 45) {
++    return Get().retireAge.value_or(fallback);
++}
++
+ inline bool ModernLeagues(bool fallback = false) {
+     return Get().modernLeagues.value_or(fallback);
+ }
+@@ -1086,6 +1094,11 @@ inline bool SetMaxSeasons(uint32_t value) {
+     return WriteSetting("season", "max_seasons", value == 20 ? "20" : value == 0 ? "0" : "10");
+ }
+ 
++inline bool SetRetireAge(uint32_t value) {
++    Mutable().retireAge = value;
++    return WriteSetting("season", "retire_age", std::to_string(value));
++}
++
+ inline uint32_t Msaa(uint32_t fallback = 1) {
+     return Get().msaa.value_or(fallback);
+ }
+diff --git a/runtime/include/season_retire.h b/runtime/include/season_retire.h
+new file mode 100644
+index 0000000..8076fca
+--- /dev/null
++++ b/runtime/include/season_retire.h
+@@ -0,0 +1,57 @@
++#pragma once
++// Retirements in long Season mode games and MLB Life careers (hle/mlb/season_retire.cpp).
++//
++// At the end of each season 0x80B97624(object, kind) picks who retires, once per kind (table 0x80E8E7A0,
++// 24 bytes each: kind 0 = 1, 35, 31, 200, 80, 30; kind 1 = 2, 38, 32, 200, 80, 30). Two passes per kind;
++// each stops once more than 5 (or 3, when 0x80B97294 says so) players retired, so at most 16-24 a year,
++// and nobody over 60 is a candidate. Fine for the original 10 seasons; past them the league ages (a
++// tester's 2022: 40-44 is the largest age band). With the SEASONS option past 10 the runtime picks with
++// the same rules and the game's own helpers, plus: a larger cap, no age ceiling, and a configurable age
++// ([season] retire_age) from which every candidate retires. Docs: docs/ingenieria-inversa.md "Retiros".
++#include <algorithm>
++#include <cstdint>
++
++namespace season_retire {
++
++constexpr int kOriginalSeasons = 10;
++constexpr int kOriginalMaxAge = 60;  // 0x80AFE2A0(list, minimum, 60)
++constexpr int kLongMaxAge = 99;
++constexpr int kCapScale = 4;         // per pass: 5 -> 20, 3 -> 12 (up to 84 / 52 a year)
++constexpr int kDefaultRetireAge = 45;
++constexpr int kMinRetireAge = 35, kMaxRetireAge = 50;
++
++// The SEASONS option (or this Season mode game's count) past the original 10.
++inline bool LongGame(int seasons) { return seasons > kOriginalSeasons; }
++
++// The per-pass cap: a pass stops once more than this many players retired.
++inline int Cap(int original, bool longGame) { return longGame ? original * kCapScale : original; }
++
++// [season] retire_age, or the default when missing or out of range.
++inline int RetireAge(uint32_t setting) {
++    return setting >= kMinRetireAge && setting <= kMaxRetireAge ? static_cast<int>(setting) : kDefaultRetireAge;
++}
++
++// The candidates' age range: from the kind's minimum (or the retirement age when lower) up.
++inline int ListMinimum(int kindMinimum, int retireAge) { return std::min(kindMinimum, retireAge); }
++
++// The original's chance bonus (r22): -20 when 0x80B97294 says so, +10 a year from 45.
++inline int Bonus(bool reduced, int age) { return (reduced ? -20 : 0) + (age >= 45 ? (age - 45) * 10 : 0); }
++
++// A roll of random(100) passes when it is below the threshold plus the bonus (an unsigned compare).
++inline bool RollPasses(uint32_t roll, int threshold, int bonus) {
++    const int limit = threshold + bonus;
++    return limit > 0 && roll < static_cast<uint32_t>(limit);
++}
++
++// The ages the launcher (ENHANCEMENTS > RETIREMENT AGE) and the Season Settings row offer: every one
++// from kMinRetireAge to kMaxRetireAge.
++constexpr int kAgeCount = kMaxRetireAge - kMinRetireAge + 1;
++inline int AgeAt(int index) { return kMinRetireAge + index; }
++
++// A setting's place in that list (clamped to it).
++inline int AgeIndex(int age) { return std::clamp(age, kMinRetireAge, kMaxRetireAge) - kMinRetireAge; }
++
++// Runtime side (hle/mlb/season_retire.cpp): a Season mode game or MLB Life career past 10 seasons.
++bool LongGameActive();
++
++}  // namespace season_retire
+diff --git a/runtime/src/hle/mlb/options_row.cpp b/runtime/src/hle/mlb/options_row.cpp
+new file mode 100644
+index 0000000..79c2ad1
+--- /dev/null
++++ b/runtime/src/hle/mlb/options_row.cpp
+@@ -0,0 +1,401 @@
++// RETIRE AGE: a 15th Season Settings row in SYSTEM > OPTIONS (scene 0x12D) for long games (season_retire.h).
++// docs/ingenieria-inversa.md "Opciones de la temporada" has the screen; in short:
++// - 0x80BC57B0 fills a tab: Season shows {18, 17, 14}[2] rows (0x80D2ADA8); row i gets
++//   lbl_1_rodata_42240[2 * 18 + i] = {index, value set, name picture} (0x80D2D110), free from 14 on.
++// - A row's value set has {color, picture} per value (0x80E98A10 + 0x338) and a count (0x80E98DB0); there
++//   are 26 sets and no room for another, so set 26 is ours and its count, next value and drawing are native.
++// - Names and values are 158 x 30 pictures of pack 0x139 in two 1024 x 512 C8 atlases (256 RGB5A3 colors
++//   after the texels), each with free space on the right (x 640..). The new pictures (the name and the ages
++//   35..50) are painted there from the digits and capitals of the game's text font (a C4 512 x 1024 sheet,
++//   its 4-bit shades mapped onto each atlas's palette; the name narrowed like the game's own names), and
++//   their SURF headers live in an unused tile row of the same texels, so nothing is allocated and a
++//   reloaded pack simply gets them painted again. The values take set 1's ON color (green).
++// - The game's value draw (0x80C15240) also sets the value's color and place: ours runs it with sets[26]
++//   pointing at our {color, picture} table for the call.
++// - OK applies the values through 0x80BC6B84 (Season rows 0..13 only): the new row is saved after it, to
++//   [season] retire_age; 0x80BC69CC takes the values as the screen's entry copy, the row's value is set
++//   just before.
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <initializer_list>
++#include <string_view>
++
++#include "abi_bridge.h"
++#include "gx_guest_write.h"
++#include "hle_stubs.h"
++#include "memory.h"
++#include "ppc_runtime.h"
++#include "runtime_config.h"
++#include "season_retire.h"
++
++extern "C" void func_80BC57B0(CpuContext*);
++extern "C" void func_80BC69CC(CpuContext*);
++extern "C" void func_80BC6B84(CpuContext*);
++extern "C" void func_80BC5A6C(CpuContext*);
++extern "C" void func_80C14F94(CpuContext*);
++extern "C" void func_80C15228(CpuContext*);
++extern "C" void func_80C15240(CpuContext*);
++
++namespace {
++
++constexpr uint32_t kPack = 0x139;
++constexpr uint32_t kCounts = 0x80D2ADA8u;    // {18, 17, 14}
++constexpr uint32_t kRowTable = 0x80D2D110u;  // 12 bytes per row, 18 per tab
++constexpr uint32_t kValueSets = 0x80E98A10u + 0x338;
++constexpr int kSeasonTab = 2, kOriginalRows = 14, kRow = 14;
++constexpr int32_t kOurSet = 26;
++constexpr uint32_t kCur = 0x2B98, kOrig = 0x2CCC;  // screen: s32 [3][18] each
++constexpr uint32_t kRowSet = 0xE0, kRowValue = 0xE8, kRowDisabled = 0xF0;
++constexpr int kCellW = 158, kCellH = 30, kCellX = 640;
++// A SURF header is 0x2C bytes (its +4) and its rectangle record 0x1C (+0x18: texture index, +0x19: palette
++// index, read by the draw at 0x8001EF40); in the pack each rectangle sits right before its SURF. Our copies:
++// SURF, then its rectangle, 0x48 apart.
++constexpr uint32_t kSurfSize = 0x2C, kRectSize = 0x1C, kSurfStride = kSurfSize + kRectSize;
++constexpr int kAges = season_retire::kAgeCount;
++constexpr double kNameSquash = 0.55;
++constexpr uint32_t kAtlasW = 1024, kAtlasH = 512, kFontW = 512, kFontH = 1024;
++
++uint32_t g_nameSurf = 0;                   // our name picture (absolute SURF)
++std::array<uint32_t, kAges> g_valueSurf{};  // our value pictures
++uint32_t g_valueTable = 0;                 // our value set: 5 x {color, picture}, like the game's
++
++template <uint32_t Target>
++uint32_t Call(CpuContext* ctx, std::initializer_list<uint32_t> args) {
++    uint32_t reg = 3;
++    for (const uint32_t value : args) ctx->gpr[reg++] = value;
++    const uint32_t lr = ctx->lr;
++    ctx->lr = Target;
++    InvokeDirectCpu<Target>(ctx);
++    ctx->lr = lr;
++    return ctx->gpr[3];
++}
++
++uint32_t Resolve(CpuContext* ctx, uint32_t handle) { return Call<0x8000BBFCu>(ctx, {kPack, handle}); }
++
++uint32_t C8Offset(int x, int y, uint32_t w) {
++    return static_cast<uint32_t>(((y / 4) * static_cast<int>(w / 8) + x / 8) * 32 + (y % 4) * 8 + x % 8);
++}
++
++// ------------------------------------------------------------------ the font sheet
++
++// Glyph boxes in the sheet (inclusive x, top y; 25 rows), measured on the dumped sheet.
++struct Glyph { char c; int x0, x1, y; };
++constexpr Glyph kGlyphs[] = {
++    {'0', 244, 261, 338}, {'1', 268, 278, 338}, {'2', 288, 305, 338}, {'3', 310, 327, 338}, {'4', 332, 349, 338},
++    {'5', 2, 19, 366},    {'6', 24, 41, 366},   {'7', 46, 62, 366},   {'8', 68, 85, 366},   {'9', 90, 107, 366},
++    {'A', 264, 285, 366}, {'E', 2, 19, 394},    {'G', 46, 64, 394},   {'I', 96, 101, 394},  {'R', 288, 305, 394},
++    {'T', 332, 349, 394},
++};
++constexpr int kGlyphH = 25, kSpaceW = 6;
++
++const Glyph* Find(char c) {
++    for (const Glyph& g : kGlyphs)
++        if (g.c == c) return &g;
++    return nullptr;
++}
++
++uint8_t FontIndex(uint32_t texels, int x, int y) {
++    const uint32_t o = static_cast<uint32_t>(((y / 8) * (kFontW / 8) + x / 8) * 32 + (y % 8) * 4 + (x % 8) / 2);
++    const uint8_t b = Memory::Read8(texels + o);
++    return x % 2 == 0 ? b >> 4 : b & 15;
++}
++
++// The sheet is found by its texture header (512 x 1024, format 8) and checked on the "4": its bar.
++uint32_t FindFont() {
++    static uint32_t cached = 0;
++    auto check = [](uint32_t texels) {
++        return Memory::Contains(texels, kFontW * kFontH / 2) && FontIndex(texels, 340, 354) == 15 &&
++               FontIndex(texels, 333, 354) == 8 && FontIndex(texels, 330, 354) == 0 && FontIndex(texels, 250, 340) != 15;
++    };
++    if (cached && Memory::Read32(cached) == 0x04000200u && check(Memory::Read32(cached + 8))) return Memory::Read32(cached + 8);
++    cached = 0;
++    for (uint32_t a = Memory::kMem2CachedBase; a < Memory::kMem2CachedEnd - 16; a += 32) {
++        if (Memory::Read32(a) != 0x04000200u || Memory::Read32(a + 4) != 8) continue;
++        const uint32_t texels = Memory::Read32(a + 8);
++        if (check(texels)) {
++            cached = a;
++            return texels;
++        }
++    }
++    return 0;
++}
++
++// What a font shade is: 0 none, 1 faint halo, 2 halo, 3 outline, 4 dark edge, 5 light edge, 6 fill.
++int Role(uint8_t index) {
++    switch (index) {
++    case 0: return 0;
++    case 5: case 7: return 2;
++    case 8: return 3;
++    case 9: case 10: case 11: return 4;
++    case 12: case 13: case 14: return 5;
++    case 15: return 6;
++    default: return 1;
++    }
++}
++
++// ------------------------------------------------------------------ painting
++
++struct Rgba { int r, g, b, a; };
++
++Rgba Rgb5a3(uint16_t v) {
++    if (v & 0x8000) return {((v >> 10) & 31) * 255 / 31, ((v >> 5) & 31) * 255 / 31, (v & 31) * 255 / 31, 255};
++    return {((v >> 8) & 15) * 17, ((v >> 4) & 15) * 17, (v & 15) * 17, ((v >> 12) & 7) * 255 / 7};
++}
++
++uint8_t Nearest(uint32_t palette, Rgba want) {
++    int best = 1 << 30;
++    uint8_t pick = 0;
++    for (int i = 1; i < 256; ++i) {
++        const Rgba c = Rgb5a3(Memory::Read16(palette + 2 * static_cast<uint32_t>(i)));
++        if (c.a == 0) continue;
++        const int d = (c.r - want.r) * (c.r - want.r) + (c.g - want.g) * (c.g - want.g) +
++                      (c.b - want.b) * (c.b - want.b) + 4 * (c.a - want.a) * (c.a - want.a);
++        if (d < best) best = d, pick = static_cast<uint8_t>(i);
++    }
++    return pick;
++}
++
++// Draws `text` from the font into a cell of an atlas: roles become palette indices (fills by row for the
++// orange values), right-aligned at 152 or left-aligned at 4, shrunk to fit 150 pixels. `squash` narrows the
++// letters: the game stretches pictures about 1.5x across, and its row names are stored that much narrower.
++void PaintCell(uint32_t font, uint32_t texels, int cellY, std::string_view text, bool right, double squash,
++               const std::array<uint8_t, 7>& colors, const std::array<uint8_t, 3>& fills) {
++    for (int y = 0; y < kCellH; ++y)
++        for (int x = 0; x < kCellW; ++x) Memory::Write8(texels + C8Offset(kCellX + x, cellY + y, kAtlasW), 0);
++    int width = 0;
++    for (const char c : text) width += c == ' ' ? kSpaceW : (Find(c) ? Find(c)->x1 - Find(c)->x0 + 2 : 0);
++    const double scale = width * squash > 150 ? 150.0 / (width * squash) : 1.0, scaleX = scale * squash;
++    const int drawW = static_cast<int>(width * scaleX), drawH = static_cast<int>(kGlyphH * scale);
++    const int left = right ? 152 - drawW : 4, top = (kCellH - drawH) / 2;
++    // The shade at a column along the text (0 between letters) and a font row.
++    auto roleAt = [&](int column, int row) {
++        int run = 0;
++        for (const char c : text) {
++            const Glyph* g = c == ' ' ? nullptr : Find(c);
++            const int w = c == ' ' ? kSpaceW : (g ? g->x1 - g->x0 + 2 : 0);
++            if (column < run + w) return g && column - run <= g->x1 - g->x0 ? Role(FontIndex(font, g->x0 + column - run, g->y + row)) : 0;
++            run += w;
++        }
++        return 0;
++    };
++    for (int dy = 0; dy < drawH; ++dy) {
++        for (int dx = 0; dx < drawW; ++dx) {
++            // The strongest shade of the columns this pixel covers, so narrowed strokes keep their fill.
++            int role = 0;
++            const int from = static_cast<int>(dx / scaleX), to = std::max(from + 1, static_cast<int>((dx + 1) / scaleX));
++            for (int column = from; column < to; ++column) role = std::max(role, roleAt(column, static_cast<int>(dy / scale)));
++            if (role == 0) continue;
++            uint8_t index = colors[static_cast<size_t>(role)];
++            if (role == 6) index = fills[static_cast<size_t>(dy * 3 / std::max(drawH, 1))];
++            Memory::Write8(texels + C8Offset(kCellX + left + dx, cellY + top + dy, kAtlasW), index);
++        }
++    }
++}
++
++// A copy of a game picture's SURF and rectangle at `at` (unused texels), moved to our cell.
++uint32_t MakeSurf(CpuContext* ctx, uint32_t source, uint32_t at, int cellY) {
++    const uint32_t surf = Resolve(ctx, source);
++    if (!Memory::Contains(surf, kSurfSize) || Memory::Read32(surf) != 0x53555246u) return 0;  // "SURF"
++    const uint32_t rect = Resolve(ctx, Memory::Read32(surf + 0x18));
++    if (!Memory::Contains(rect, kRectSize)) return 0;
++    for (uint32_t i = 0; i < kSurfSize; i += 4) Memory::Write32(at + i, Memory::Read32(surf + i));
++    for (uint32_t i = 0; i < kRectSize; i += 4) Memory::Write32(at + kSurfSize + i, Memory::Read32(rect + i));
++    const int dx = kCellX - Memory::Read16(rect + 12), dy = cellY - Memory::Read16(rect + 14);
++    auto move = [&](uint32_t p) {
++        Memory::Write16(p, static_cast<uint16_t>(Memory::Read16(p) + dx));
++        Memory::Write16(p + 2, static_cast<uint16_t>(Memory::Read16(p + 2) + dy));
++    };
++    move(at + kSurfSize + 12), move(at + kSurfSize + 16);  // the rectangle's texture corners
++    Memory::Write32(at + 0x18, at + kSurfSize);
++    return at;
++}
++
++struct Atlas {
++    uint32_t texels = 0, palette = 0;
++};
++
++Atlas AtlasOf(CpuContext* ctx, uint32_t picture) {
++    const uint32_t surf = Resolve(ctx, picture);
++    if (!Memory::Contains(surf, 0x20) || Memory::Read32(surf) != 0x53555246u) return {};
++    const uint32_t set = Resolve(ctx, Memory::Read32(surf + 0x1C));
++    if (!Memory::Contains(set, 8)) return {};
++    const uint32_t list = Resolve(ctx, Memory::Read32(set + 4));
++    if (!Memory::Contains(list, 4)) return {};
++    const uint32_t texture = Resolve(ctx, Memory::Read32(list));
++    if (!Memory::Contains(texture, 12) || Memory::Read32(texture) != 0x02000400u || Memory::Read32(texture + 4) != 9) return {};
++    const uint32_t texels = Resolve(ctx, Memory::Read32(texture + 8));
++    if (!Memory::Contains(texels, kAtlasW * kAtlasH + 512)) return {};
++    return {texels, texels + kAtlasW * kAtlasH};
++}
++
++// The unused texels holding our SURFs and value table: the last tile row from x 640 (y 508..511; 48 tiles,
++// 0x600 contiguous bytes). Both atlases leave x 640.. unused (the names one filled with color 3).
++constexpr int kStructX = 640;
++uint32_t StructArea(const Atlas& a) { return a.texels + C8Offset(kStructX, 508, kAtlasW); }
++static_assert(static_cast<uint32_t>(kAges) * (kSurfStride + 8) <= (kAtlasW - kStructX) / 8 * 32, "our SURFs and table fit the tile row");
++static_assert(kAges * 30 <= 508, "the value cells stay above it");
++
++// Paints the name and the five values once per loaded pack (a reload clears the free space, and our SURFs).
++bool Ready(CpuContext* ctx) {
++    const uint32_t nameSource = Memory::Read32(kRowTable + (kSeasonTab * 18 + 0) * 12 + 8);
++    const uint32_t valueSource = Memory::Read32(Memory::Read32(kValueSets + 1 * 4) + 4);  // set 1, value 0
++    const Atlas names = AtlasOf(ctx, nameSource), values = AtlasOf(ctx, valueSource);
++    if (!names.texels || !values.texels) {
++        std::fprintf(stderr, "[options] retire row: atlas not found (names %08X values %08X)\n", names.texels, values.texels);
++        return false;
++    }
++    const uint32_t nameAt = StructArea(names), valueAt = StructArea(values);
++    if (g_nameSurf == nameAt && Memory::Read32(nameAt) == 0x53555246u && g_valueSurf[0] == valueAt &&
++        Memory::Read32(valueAt) == 0x53555246u)
++        return true;
++    const uint32_t font = FindFont();
++    if (!font) {
++        std::fprintf(stderr, "[options] retire row: font sheet not found\n");
++        return false;
++    }
++    // Red names: white outline, red fill; orange values: brown outline, orange fill getting deeper downwards.
++    const std::array<uint8_t, 7> red{0, Nearest(names.palette, {153, 102, 51, 36}), Nearest(names.palette, {119, 68, 34, 144}),
++                                     Nearest(names.palette, {248, 248, 248, 255}), Nearest(names.palette, {224, 152, 144, 255}),
++                                     Nearest(names.palette, {200, 96, 80, 255}), Nearest(names.palette, {184, 40, 16, 255})};
++    const uint8_t redFill = red[6];
++    const std::array<uint8_t, 7> orange{0, Nearest(values.palette, {102, 153, 153, 144}), Nearest(values.palette, {102, 153, 153, 216}),
++                                        Nearest(values.palette, {96, 48, 16, 255}), Nearest(values.palette, {128, 72, 32, 255}),
++                                        Nearest(values.palette, {248, 152, 64, 255}), 0};
++    const std::array<uint8_t, 3> orangeFill{Nearest(values.palette, {248, 200, 136, 255}), Nearest(values.palette, {248, 168, 96, 255}),
++                                            Nearest(values.palette, {248, 152, 64, 255})};
++    PaintCell(font, names.texels, 0, "RETIRE AGE", false, kNameSquash, red, {redFill, redFill, redFill});
++    g_nameSurf = MakeSurf(ctx, nameSource, nameAt, 0);
++    for (size_t k = 0; k < g_valueSurf.size(); ++k) {
++        const int age = season_retire::AgeAt(static_cast<int>(k));
++        char digits[3] = {static_cast<char>('0' + age / 10), static_cast<char>('0' + age % 10), 0};
++        const int cellY = kCellH * static_cast<int>(k);
++        PaintCell(font, values.texels, cellY, digits, true, 1.0, orange, orangeFill);
++        g_valueSurf[k] = MakeSurf(ctx, valueSource, valueAt + static_cast<uint32_t>(k) * kSurfStride, cellY);
++    }
++    // The set's table after the SURFs: set 1's ON color (green; its OFF is orange) with our pictures.
++    g_valueTable = valueAt + static_cast<uint32_t>(g_valueSurf.size()) * kSurfStride;
++    const uint32_t color = Memory::Read32(Memory::Read32(kValueSets + 1 * 4) + 8);  // set 1, value 1
++    for (size_t k = 0; k < g_valueSurf.size(); ++k) {
++        Memory::Write32(g_valueTable + static_cast<uint32_t>(k) * 8, color);
++        Memory::Write32(g_valueTable + static_cast<uint32_t>(k) * 8 + 4, g_valueSurf[k]);
++    }
++    GxGuestWrite::NotifyWrite(names.texels, kAtlasW * kAtlasH);  // the renderer uploads both atlases again
++    GxGuestWrite::NotifyWrite(values.texels, kAtlasW * kAtlasH);
++    return g_nameSurf != 0 && g_valueSurf[kAges - 1] != 0;
++}
++
++// The Season tab shows the row only in long games (and with its pictures ready).
++void SetSeasonRows(CpuContext* ctx) {
++    const bool longGame = season_retire::LongGameActive();
++    const bool on = longGame && Ready(ctx);
++    static int logged = -1;
++    if (logged != static_cast<int>(on)) {
++        logged = static_cast<int>(on);
++        std::fprintf(stderr, "[options] retire row %s (long game %d)\n", on ? "on" : "off", longGame);
++    }
++    const uint32_t entry = kRowTable + (kSeasonTab * 18 + kRow) * 12;
++    Memory::Write32(kCounts + kSeasonTab * 4, on ? kOriginalRows + 1 : kOriginalRows);
++    Memory::Write32(entry, on ? kRow : 0);
++    Memory::Write32(entry + 4, on ? static_cast<uint32_t>(kOurSet) : 0xFFFFFFFFu);
++    Memory::Write32(entry + 8, on ? g_nameSurf : 0);
++}
++
++bool Ours(uint32_t row) { return static_cast<int32_t>(Memory::Read32(row + kRowSet)) == kOurSet; }
++
++uint32_t CurAt(uint32_t screen, uint32_t base) { return screen + base + (kSeasonTab * 18 + kRow) * 4; }
++
++}  // namespace
++
++// 0x80BC57B0: fills the current tab.
++extern "C" void MLB_OptionsFillTab_80BC57B0(CpuContext* ctx) {
++    const uint32_t screen = ctx->gpr[3];
++    SetSeasonRows(ctx);
++    ctx->gpr[3] = screen;  // (the game calls above left their own r3)
++    func_80BC57B0(ctx);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80BC57B0, MLB_OptionsFillTab_80BC57B0, "MLB_OptionsFillTab_80BC57B0");
++
++// 0x80BC69CC: the shown values become the entry copy; the row starts at the configured age.
++extern "C" void MLB_OptionsKeep_80BC69CC(CpuContext* ctx) {
++    if (season_retire::LongGameActive())
++        Memory::Write32(CurAt(ctx->gpr[3], kCur),
++                        static_cast<uint32_t>(season_retire::AgeIndex(static_cast<int>(RuntimeConfigFile::RetireAge(season_retire::kDefaultRetireAge)))));
++    func_80BC69CC(ctx);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80BC69CC, MLB_OptionsKeep_80BC69CC, "MLB_OptionsKeep_80BC69CC");
++
++// 0x80BC6B84: OK applies the values; then the row's age is saved.
++extern "C" void MLB_OptionsApply_80BC6B84(CpuContext* ctx) {
++    const uint32_t screen = ctx->gpr[3];
++    func_80BC6B84(ctx);
++    if (season_retire::LongGameActive()) {
++        const uint32_t index = Memory::Read32(CurAt(screen, kCur));
++        if (index < static_cast<uint32_t>(kAges)) RuntimeConfigFile::SetRetireAge(static_cast<uint32_t>(season_retire::AgeAt(static_cast<int>(index))));
++    }
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80BC6B84, MLB_OptionsApply_80BC6B84, "MLB_OptionsApply_80BC6B84");
++
++// 0x80BC5A6C (screen, cursor message): the help line; the row has none of its own, so the screen's.
++extern "C" void MLB_OptionsHelp_80BC5A6C(CpuContext* ctx) {
++    const uint32_t screen = ctx->gpr[3];
++    if (ctx->gpr[4] == 0 && season_retire::LongGameActive()) {
++        const uint32_t tab = Call<0x80AB4628u>(ctx, {Call<0x80BC7EA4u>(ctx, {screen + 0x2E04})});
++        const uint32_t row = Call<0x80B107C8u>(ctx, {Memory::Read32(screen + 0x2DF0)});
++        if (tab == kSeasonTab && row == kRow) {
++            const uint32_t text = Call<0x80AF20E0u>(ctx, {0x12, 1});  // "Adjust various settings on this screen."
++            Call<0x807D439Cu>(ctx, {Call<0x80904538u>(ctx, {screen + 0x2E50}), text});
++            return;
++        }
++        ctx->gpr[3] = screen, ctx->gpr[4] = 0;
++    }
++    func_80BC5A6C(ctx);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80BC5A6C, MLB_OptionsHelp_80BC5A6C, "MLB_OptionsHelp_80BC5A6C");
++
++// 0x80C15228 (row): how many values its set has.
++extern "C" void MLB_OptionsRowCount_80C15228(CpuContext* ctx) {
++    if (Ours(ctx->gpr[3])) {
++        ctx->gpr[3] = kAges;
++        return;
++    }
++    func_80C15228(ctx);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80C15228, MLB_OptionsRowCount_80C15228, "MLB_OptionsRowCount_80C15228");
++
++// 0x80C15240 (row): draws its value (picture, then the value's color and place). Ours: the game's own draw
++// with sets[26] pointing at our table for the call (that slot is the first word of the counts table).
++extern "C" void MLB_OptionsRowValue_80C15240(CpuContext* ctx) {
++    const uint32_t row = ctx->gpr[3];
++    if (!Ours(row) || g_valueTable == 0) {
++        func_80C15240(ctx);
++        return;
++    }
++    if (Memory::Read32(row + kRowValue) >= static_cast<uint32_t>(kAges))
++        Memory::Write32(row + kRowValue, static_cast<uint32_t>(season_retire::AgeIndex(season_retire::kDefaultRetireAge)));
++    const uint32_t slot = kValueSets + static_cast<uint32_t>(kOurSet) * 4, saved = Memory::Read32(slot);
++    Memory::Write32(slot, g_valueTable);
++    func_80C15240(ctx);
++    Memory::Write32(slot, saved);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80C15240, MLB_OptionsRowValue_80C15240, "MLB_OptionsRowValue_80C15240");
++
++// 0x80C14F94 (row): A takes the next value; says whether it changed.
++extern "C" void MLB_OptionsRowNext_80C14F94(CpuContext* ctx) {
++    const uint32_t row = ctx->gpr[3];
++    if (!Ours(row)) {
++        func_80C14F94(ctx);
++        return;
++    }
++    const uint32_t old = Memory::Read32(row + kRowValue);
++    if (Memory::Read8(row + kRowDisabled) == 0) {
++        Memory::Write32(row + kRowValue, (old + 1) % kAges);
++        ctx->gpr[3] = row;
++        MLB_OptionsRowValue_80C15240(ctx);
++    }
++    ctx->gpr[3] = Memory::Read32(row + kRowValue) != old ? 1u : 0u;
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80C14F94, MLB_OptionsRowNext_80C14F94, "MLB_OptionsRowNext_80C14F94");
+diff --git a/runtime/src/hle/mlb/season_retire.cpp b/runtime/src/hle/mlb/season_retire.cpp
+new file mode 100644
+index 0000000..e8c6cdd
+--- /dev/null
++++ b/runtime/src/hle/mlb/season_retire.cpp
+@@ -0,0 +1,127 @@
++// Retirements in long Season mode games and MLB Life careers (season_retire.h).
++#include "season_retire.h"
++
++#include <cstdint>
++#include <initializer_list>
++
++#include "abi_bridge.h"
++#include "hle_stubs.h"
++#include "memory.h"
++#include "ppc_runtime.h"
++#include "runtime_config.h"
++#include "season_cap.h"
++
++extern "C" void func_80B97624(CpuContext*);
++
++namespace {
++
++constexpr uint32_t kTable = 0x80E8E7A0u;    // 6 words per kind
++constexpr uint32_t kPlayerDb = 0x81049DDCu;  // [0x81050000 - 25124]: its virtual +12 is (db, id) -> age
++
++// Calls a game function with r3.. from `args`, keeping the caller's lr; returns r3.
++template <uint32_t Target>
++uint32_t Call(CpuContext* ctx, std::initializer_list<uint32_t> args) {
++    uint32_t reg = 3;
++    for (const uint32_t value : args) ctx->gpr[reg++] = value;
++    const uint32_t lr = ctx->lr;
++    ctx->lr = Target;
++    InvokeDirectCpu<Target>(ctx);
++    ctx->lr = lr;
++    return ctx->gpr[3];
++}
++
++uint32_t CallVirtual(CpuContext* ctx, uint32_t object, uint32_t offset, std::initializer_list<uint32_t> args) {
++    ctx->gpr[3] = object;
++    uint32_t reg = 4;
++    for (const uint32_t value : args) ctx->gpr[reg++] = value;
++    const uint32_t target = Memory::Read32(Memory::Read32(object) + offset);
++    const uint32_t lr = ctx->lr;
++    ctx->ctr = target;
++    ctx->lr = target;
++    InvokeIndirectCpu(target, ctx);
++    ctx->lr = lr;
++    return ctx->gpr[3];
++}
++
++bool LongGame() {
++    const uint16_t firstId = Memory::Read16(0x8104B608u);
++    if (firstId == 7001) return season_retire::LongGame(season_cap::SeasonCount());  // Season mode
++    // MLB Life follows the same SEASONS option (it has no season count of its own).
++    return firstId == 9001 && RuntimeConfigFile::MaxSeasons(10) != 10;
++}
++
++}  // namespace
++
++bool season_retire::LongGameActive() { return ::LongGame(); }
++
++// 0x80B97624(object, kind): end of season, who retires (season_retire.h). The original in 10-season
++// games; past them the same picks with a larger cap, no age ceiling and the [season] retire_age rule.
++// Each retiree goes the original's way: the retire list (object + 60, 0x809D2E80), and one less in
++// its team's counts (object + 220, and + 476 for kind 1 or + 348 for kind 0, by 0x80BA016C).
++extern "C" void MLB_RetireSelect_80B97624(CpuContext* ctx) {
++    if (!LongGame()) {
++        func_80B97624(ctx);
++        return;
++    }
++    using namespace season_retire;
++    const uint32_t object = ctx->gpr[3];
++    const int kind = static_cast<int32_t>(ctx->gpr[4]);
++    int32_t t[6];
++    for (int k = 0; k < 6; ++k) t[k] = static_cast<int32_t>(Memory::Read32(kTable + static_cast<uint32_t>(kind * 24 + k * 4)));
++    const int retireAge = RetireAge(RuntimeConfigFile::RetireAge(kDefaultRetireAge));
++    const bool reduced = Call<0x80B97294u>(ctx, {object, static_cast<uint32_t>(kind)}) != 0;
++    const int cap = Cap(reduced ? 3 : 5, true);
++    const uint32_t db = Memory::Read32(kPlayerDb);
++
++    // A guest frame for the id 0x809D2E80 reads through a pointer.
++    const uint32_t savedSp = ctx->gpr[1];
++    ctx->gpr[1] = (savedSp - 32) & ~0xFu;
++    Memory::Write32(ctx->gpr[1], savedSp);
++    const uint32_t idSlot = ctx->gpr[1] + 8;
++
++    auto retire = [&](uint32_t id) {
++        Memory::Write16(idSlot, static_cast<uint16_t>(id));
++        Call<0x809D2E80u>(ctx, {object + 60, idSlot});
++        const uint32_t team = Call<0x80BA016Cu>(ctx, {id});
++        if (team < 32) {
++            for (const uint32_t at : {object + 220 + team * 4, object + (kind == 1 ? 476u : 348u) + team * 4})
++                Memory::Write32(at, Memory::Read32(at) - 1);
++        }
++    };
++
++    for (uint32_t pass = 0; pass < 2; ++pass) {
++        const uint32_t list = Memory::Read32(object + 56);
++        Call<0x80AFFFECu>(ctx, {list, pass, static_cast<uint32_t>(t[0]), 1, 1, 1});
++        Call<0x80AFE2A0u>(ctx, {list, static_cast<uint32_t>(ListMinimum(t[1], retireAge)), kLongMaxAge});
++        const uint32_t count = CallVirtual(ctx, list, 8, {});
++        if (count == 0) continue;
++        Call<0x80B04398u>(ctx, {list, static_cast<uint32_t>(t[2]), 1});
++        int retired = 0;
++        bool picking = true;  // the original's picks: until the cap, or a sort value over t[3]
++        for (uint32_t i = 0; i < count; ++i) {
++            const uint32_t value = Call<0x80B045DCu>(ctx, {list, i});
++            const uint32_t id = Call<0x80B04580u>(ctx, {list, i}) & 0xFFFFu;
++            const bool eligible = kind == 1 ? Call<0x80B97880u>(ctx, {object, id}) != 0
++                                            : Call<0x80B97830u>(ctx, {object, id}) != 0;
++            if (!eligible) continue;
++            const int age = static_cast<int32_t>(CallVirtual(ctx, db, 12, {id}));
++            if (age >= retireAge) {  // retires, whatever the rolls and the cap
++                retire(id);
++                continue;
++            }
++            if (!picking) continue;
++            if (static_cast<int32_t>(value) > t[3]) {
++                picking = false;
++                continue;
++            }
++            if (age < t[1]) continue;
++            const int bonus = Bonus(reduced, age);
++            if (!RollPasses(Call<0x800193B4u>(ctx, {100}), t[4], bonus)) continue;
++            if (Call<0x80BA0194u>(ctx, {id}) != 0 && !RollPasses(Call<0x800193B4u>(ctx, {100}), t[5], bonus)) continue;
++            retire(id);
++            if (++retired > cap) picking = false;
++        }
++    }
++    ctx->gpr[1] = savedSp;
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80B97624, MLB_RetireSelect_80B97624, "MLB_RetireSelect_80B97624");
+diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
+index 11ae51b..c360fe5 100644
+--- a/runtime/src/launcher.cpp
++++ b/runtime/src/launcher.cpp
+@@ -15,6 +15,7 @@
+ #include "power_pros_ui.h"
+ 
+ #include "aurora_events.h"
++#include "season_retire.h"
+ #include "runtime_config.h"
+ #include "runtime_log.h"
+ #include "season_pack.h"
+@@ -1239,6 +1240,19 @@ Result Run(int argc, char** argv) {
+                    {Tr("10 (original)", "10 (original)"), "20", Tr("Sin límite", "No limit")},
+                    RuntimeConfigFile::MaxSeasons(10) == 20 ? 1 : RuntimeConfigFile::MaxSeasons(10) == 0 ? 2 : 0};
+     seasons.experimental = true;
++    // Retirements past 10 seasons (season_retire.h): the age from which every candidate retires.
++    std::vector<std::string> retireAges;
++    for (int i = 0; i < season_retire::kAgeCount; ++i) retireAges.push_back(std::to_string(season_retire::AgeAt(i)));
++    const int retireIndex = season_retire::AgeIndex(static_cast<int>(RuntimeConfigFile::RetireAge(season_retire::kDefaultRetireAge)));
++    Option retireAge{Tr("EDAD DE RETIRO", "RETIREMENT AGE"),
++                     Tr("Con 20 temporadas o sin límite (también en MLB Life): todo jugador de esta edad o más se retira al "
++                        "acabar la temporada, y cada año pueden retirarse más jugadores que en el original (hasta 16), para "
++                        "que la liga no envejezca. Con 10 temporadas el juego retira como el original.",
++                        "With 20 seasons or no limit (MLB Life too): every player this age or older retires when the season "
++                        "ends, and more players can retire each year than in the original (up to 16), so the league does "
++                        "not age. With 10 seasons the game retires players as the original does."),
++                     retireAges, retireIndex};
++    retireAge.experimental = true;
+     Option universalDh{Tr("DH EN AMBAS LIGAS", "DH IN BOTH LEAGUES"),
+                        Tr("El bateador designado en todos los partidos del modo Temporada y de MLB Life, como en las Grandes "
+                           "Ligas desde 2022. El juego original solo lo usa en los estadios de la Liga Americana. Un mod puede "
+@@ -1464,7 +1478,7 @@ Result Run(int argc, char** argv) {
+         {"AUDIO", {volume, mute}},
+         {Tr("CONTROLES", "CONTROLS"), {wiimote}},
+         {Tr("INTERFAZ", "INTERFACE"), {launcherOption, language}},
+-        {Tr("MEJORAS", "ENHANCEMENTS"), {seasons, universalDh, modernLeagues, modernPostseason, arrangeMarks, twoWay, successTeams}},
++        {Tr("MEJORAS", "ENHANCEMENTS"), {seasons, retireAge, universalDh, modernLeagues, modernPostseason, arrangeMarks, twoWay, successTeams}},
+     };
+     tabs.push_back(std::move(modsTab));
+     tabs.push_back(std::move(toolsTab));
+@@ -1603,6 +1617,7 @@ Result Run(int argc, char** argv) {
+         if (label == wiimote.label) RuntimeConfigFile::SetWiiRemotesEnabled(o.value != 0);
+         if (label == launcherOption.label) RuntimeConfigFile::SetLauncherOnStartup(o.value != 0);
+         if (label == seasons.label) RuntimeConfigFile::SetMaxSeasons(o.value == 1 ? 20 : o.value == 2 ? 0 : 10);
++        if (label == retireAge.label) RuntimeConfigFile::SetRetireAge(static_cast<uint32_t>(season_retire::AgeAt(o.value)));
+         if (label == universalDh.label) RuntimeConfigFile::SetUniversalDh(o.value != 0);
+         if (label == modernLeagues.label) RuntimeConfigFile::SetModernLeagues(o.value != 0);
+         if (label == modernPostseason.label) RuntimeConfigFile::SetModernPostseason(o.value != 0);
+diff --git a/runtime/tests/season_retire_tests.cpp b/runtime/tests/season_retire_tests.cpp
+new file mode 100644
+index 0000000..b86cdc7
+--- /dev/null
++++ b/runtime/tests/season_retire_tests.cpp
+@@ -0,0 +1,28 @@
++// season_retire.h: when the long-game rules apply and the original's chances.
++#include "season_retire.h"
++#include <cassert>
++#include <cstdio>
++
++using namespace season_retire;
++
++int main() {
++    assert(!LongGame(10) && LongGame(20) && LongGame(100));
++    assert(Cap(5, false) == 5 && Cap(3, false) == 3);  // 10 seasons: the original's 16-24 a year
++    assert(Cap(5, true) == 20 && Cap(3, true) == 12);
++    assert(RetireAge(0) == 45 && RetireAge(34) == 45 && RetireAge(51) == 45);
++    assert(RetireAge(35) == 35 && RetireAge(48) == 48 && RetireAge(50) == 50);
++    assert(ListMinimum(35, 45) == 35 && ListMinimum(38, 36) == 36);
++    // The original's bonus: 0 below 45, +10 a year from 45, -20 when 0x80B97294 says so.
++    assert(Bonus(false, 44) == 0 && Bonus(false, 45) == 0 && Bonus(false, 47) == 20 && Bonus(true, 40) == -20);
++    // First roll against 80: a 40-year-old passes on 0..79; at 47 (100) every roll passes.
++    assert(RollPasses(79, 80, 0) && !RollPasses(80, 80, 0));
++    assert(RollPasses(99, 80, Bonus(false, 47)));
++    // Second roll against 30 with the reduced bonus can never pass.
++    assert(!RollPasses(0, 30, -30) && !RollPasses(0, 30, -40));
++    // The offered ages: 35 to 50, every one; settings outside go to the nearest end.
++    assert(kAgeCount == 16 && AgeAt(0) == 35 && AgeAt(kAgeCount - 1) == 50);
++    assert(AgeIndex(35) == 0 && AgeIndex(45) == 10 && AgeIndex(50) == 15 && AgeIndex(60) == 15 && AgeIndex(20) == 0);
++    for (int age = 35; age <= 50; ++age) assert(AgeAt(AgeIndex(age)) == age);
++    std::puts("season_retire_tests: ok");
++    return 0;
++}

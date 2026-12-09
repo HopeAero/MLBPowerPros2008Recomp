@@ -1,0 +1,703 @@
+diff --git a/runtime/CMakeLists.txt b/runtime/CMakeLists.txt
+--- a/runtime/CMakeLists.txt
++++ b/runtime/CMakeLists.txt
+@@ -471,6 +471,10 @@ add_executable(mkw_season_cap_tests "${CMAKE_CURRENT_LIST_DIR}/tests/season_cap_
+ target_compile_features(mkw_season_cap_tests PRIVATE cxx_std_20)
+ target_include_directories(mkw_season_cap_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+ add_test(NAME mkw_season_cap_tests COMMAND mkw_season_cap_tests)
++add_executable(mkw_debug_console_tests "${CMAKE_CURRENT_LIST_DIR}/tests/debug_console_tests.cpp")
++target_compile_features(mkw_debug_console_tests PRIVATE cxx_std_20)
++target_include_directories(mkw_debug_console_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
++add_test(NAME mkw_debug_console_tests COMMAND mkw_debug_console_tests)
+ add_executable(mkw_season_schedule_tests "${CMAKE_CURRENT_LIST_DIR}/tests/season_schedule_tests.cpp")
+ target_compile_features(mkw_season_schedule_tests PRIVATE cxx_std_20)
+ target_include_directories(mkw_season_schedule_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+diff --git a/runtime/include/debug_console.h b/runtime/include/debug_console.h
+new file mode 100644
+--- /dev/null
++++ b/runtime/include/debug_console.h
+@@ -0,0 +1,77 @@
++#pragma once
++// Debug console for the whole game (MLBPP_DEBUG=1; off otherwise and costs nothing).
++// Commands go in <config dir>/debug/cmd.txt, one per line; the game runs them at its next frame and
++// deletes the file. Results go to stderr and <config dir>/debug/debug.log, prefixed "[debug]".
++//   help                      list the commands
++//   state                     game mode, scene (current/next/previous, phase), Season / MLB Life date
++//   peek ADDR N               N (1..256) bytes from guest ADDR (hex)
++//   poke ADDR HEX             write bytes from guest ADDR
++//   watch ADDR N [NAME]       log every change of those bytes (checked once per frame); unwatch ADDR
++//   date                      the Season / MLB Life date; goto-date MM-DD moves it in the same year
++//   dump NAME                 MEM1 / MEM2 to debug/NAME.mem1 / .mem2
++// A watchdog thread logs the state when the game stops presenting frames for 10 s, and a stall
++// line when the Season / MLB Life date has not moved for 60 s while a simulation scene is up.
++// Plan and findings: docs/depuracion.md.
++#include <array>
++#include <cstdint>
++#include <cstdio>
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++namespace debug_console {
++
++// Season mode and MLB Life count days from January 1 of a leap year (the game's 2008 calendar):
++// day 0 = 1/1, day 59 = 2/29, day 191 = 7/10 (checked on screen).
++constexpr std::array<int, 12> kMonthDays = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
++
++inline std::optional<std::pair<int, int>> MonthDay(int day) {
++    if (day < 0) return std::nullopt;
++    for (int m = 0; m < 12; ++m) {
++        if (day < kMonthDays[m]) return std::make_pair(m + 1, day + 1);
++        day -= kMonthDays[m];
++    }
++    return std::nullopt;
++}
++
++inline std::optional<int> DayOfYear(int month, int dayOfMonth) {
++    if (month < 1 || month > 12 || dayOfMonth < 1 || dayOfMonth > kMonthDays[month - 1]) return std::nullopt;
++    int day = dayOfMonth - 1;
++    for (int m = 0; m < month - 1; ++m) day += kMonthDays[m];
++    return day;
++}
++
++struct Command {
++    std::string name;
++    std::vector<std::string> args;
++};
++
++inline std::optional<Command> Parse(std::string_view line) {
++    while (!line.empty() && (line.back() == '\r' || line.back() == '\n' || line.back() == ' ')) line.remove_suffix(1);
++    while (!line.empty() && line.front() == ' ') line.remove_prefix(1);
++    if (line.empty() || line.front() == '#') return std::nullopt;
++    Command c;
++    size_t i = 0;
++    while (i < line.size()) {
++        const size_t end = line.find(' ', i);
++        const std::string_view word = line.substr(i, end == std::string_view::npos ? std::string_view::npos : end - i);
++        if (!word.empty()) (c.name.empty() ? c.name : c.args.emplace_back()) = std::string(word);
++        if (end == std::string_view::npos) break;
++        i = end + 1;
++    }
++    return c;
++}
++
++// "07-14" or "7-14" -> day of year; nullopt if malformed.
++inline std::optional<int> ParseMonthDay(const std::string& text) {
++    int month = 0, day = 0;
++    char extra = 0;
++    if (std::sscanf(text.c_str(), "%d-%d%c", &month, &day, &extra) != 2) return std::nullopt;
++    return DayOfYear(month, day);
++}
++
++bool Enabled();
++void OnHostFrame();  // settings_overlay Draw: runs commands, watches, the stall check
++
++}  // namespace debug_console
+diff --git a/runtime/include/ppc_runtime.h b/runtime/include/ppc_runtime.h
+--- a/runtime/include/ppc_runtime.h
++++ b/runtime/include/ppc_runtime.h
+@@ -17,2 +17,14 @@
+ // this returns instead of its immediate; original is the immediate in the instruction.
+ extern "C" int32_t WiicompiledImmediate(uint32_t address, int32_t original);
++
++// translation.trace_entries (translator): each translated function starts with MKW_TRACE_ENTER. The
++// table is indexed by (address >> 2) & 0xFFFF and stays all zero until the debug console traces a
++// function (debug_console.cpp), so the check is one byte load and a not-taken branch.
++extern "C" uint8_t g_wiicompiled_trace_bits[65536];
++extern "C" void WiicompiledTraceEnter(uint32_t address, CpuContext* ctx);
++#define MKW_TRACE_ENTER(address, context)                                                         \
++    do {                                                                                          \
++        if (__builtin_expect(g_wiicompiled_trace_bits[((address) >> 2) & 0xFFFFu] != 0, 0))       \
++            WiicompiledTraceEnter((address), (context));                                          \
++    } while (0)
++#define MKW_TRACE_ENTER_NOCTX(address) MKW_TRACE_ENTER(address, nullptr)
+diff --git a/runtime/src/hle/mlb/debug_console.cpp b/runtime/src/hle/mlb/debug_console.cpp
+new file mode 100644
+--- /dev/null
++++ b/runtime/src/hle/mlb/debug_console.cpp
+@@ -0,0 +1,383 @@
++// Debug console (debug_console.h): commands from a file, state dumps, memory watches, a frame
++// watchdog and a date-stall check, for any game mode. Addresses: docs/ingenieria-inversa.md §8
++// (scene manager) and §9 (Season state).
++#include "debug_console.h"
++
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <cstdarg>
++#include <cstdlib>
++#include <filesystem>
++#include <fstream>
++#include <mutex>
++#include <sstream>
++#include <thread>
++#include <tuple>
++
++#include "memory.h"
++#include "ppc_runtime.h"
++#include "runtime_config.h"
++
++namespace season_cap {
++uint32_t YearOffset();  // season_cap.cpp: years that left the window + a pack's start shift
++}
++
++namespace debug_console {
++namespace {
++
++constexpr uint32_t kSceneManager = 0x81033268u;  // -> +0x400 scene object (+0x38 phase), +0x404 next,
++                                                 //    +0x408 current, +0x40C previous
++constexpr uint32_t kGameBlock = 0x8104E1D8u;     // -> +13 game mode (0 Exhibition, 1 Season, 2 League)
++constexpr uint32_t kSeasonState = 0x8104B5A8u;   // -> +4 day (u16), +6 previous day, +8 index (s8)
++constexpr uint32_t kModePlayers = 0x8104B608u;   // u16: 7001 Season mode, 9001 MLB Life
++
++std::mutex g_logMutex;
++std::atomic<uint64_t> g_frames{0};
++
++std::filesystem::path Dir() { return RuntimeConfigFile::ResolveConfigPath().parent_path() / "debug"; }
++
++// debug.log stays open; every line is flushed so a crash keeps what came before it.
++FILE* LogFile() {
++    static FILE* file = [] {
++        std::error_code ec;
++        std::filesystem::create_directories(Dir(), ec);
++        return std::fopen((Dir() / "debug.log").string().c_str(), "a");
++    }();
++    return file;
++}
++
++void Log(const char* fmt, ...) {
++    char text[1024];
++    va_list args;
++    va_start(args, fmt);
++    std::vsnprintf(text, sizeof text, fmt, args);
++    va_end(args);
++    std::lock_guard lock(g_logMutex);
++    std::fprintf(stderr, "[debug] %s\n", text);
++    if (FILE* f = LogFile()) std::fprintf(f, "%s\n", text), std::fflush(f);
++}
++
++uint32_t Read32(uint32_t a) { return Memory::Contains(a, 4) ? Memory::Read32(a) : 0; }
++uint16_t Read16(uint32_t a) { return Memory::Contains(a, 2) ? Memory::Read16(a) : 0; }
++uint8_t Read8(uint32_t a) { return Memory::Contains(a, 1) ? Memory::Read8(a) : 0; }
++
++const char* ModeName(uint32_t players) { return players == 7001 ? "Season" : players == 9001 ? "MLB Life" : "-"; }
++
++struct SceneInfo {
++    uint32_t object = 0, phase = 0, current = 0, next = 0, previous = 0;
++};
++SceneInfo Scene() {
++    SceneInfo s;
++    const uint32_t m = Read32(kSceneManager);
++    if (!m) return s;
++    s.object = Read32(m + 0x400);
++    s.phase = s.object ? Read32(s.object + 0x38) : 0;
++    s.next = Read32(m + 0x404), s.current = Read32(m + 0x408), s.previous = Read32(m + 0x40C);
++    return s;
++}
++
++// The Season / MLB Life date, or day -1 when neither is up.
++struct DateInfo {
++    int day = -1, index = 0, year = 0;
++};
++DateInfo Date() {
++    DateInfo d;
++    const uint32_t state = Read32(kSeasonState);
++    const uint32_t players = Read16(kModePlayers);
++    if (!state || (players != 7001 && players != 9001)) return d;
++    d.day = Read16(state + 4);
++    d.index = static_cast<int8_t>(Read8(state + 8));
++    d.year = 2008 + d.index + static_cast<int>(season_cap::YearOffset());
++    return d;
++}
++
++std::string DateText(const DateInfo& d) {
++    if (d.day < 0) return "-";
++    char text[64];
++    if (const auto md = MonthDay(d.day))
++        std::snprintf(text, sizeof text, "%d/%d/%d (day %d, index %d)", md->first, md->second, d.year, d.day, d.index);
++    else
++        std::snprintf(text, sizeof text, "day %d? (index %d, year %d)", d.day, d.index, d.year);
++    return text;
++}
++
++void LogState(const char* why) {
++    const SceneInfo s = Scene();
++    const uint32_t block = Read32(kGameBlock);
++    Log("%s: mode byte %d, players %s; scene %u (next %u, previous %u), object 0x%08X phase %u; date %s; frames %llu",
++        why, block ? Read8(block + 13) : -1, ModeName(Read16(kModePlayers)), s.current, s.next, s.previous, s.object,
++        s.phase, DateText(Date()).c_str(), static_cast<unsigned long long>(g_frames.load()));
++}
++
++// --- Function traces (translation.trace_entries; ppc_runtime.h MKW_TRACE_ENTER) ---
++// g_wiicompiled_trace_bits is a 64K-entry filter by (address >> 2) & 0xFFFF; the exact addresses are
++// here. Each traced function logs its first kTraceFirst entries and then every kTraceEvery-th, with
++// r3..r7 and LR (none for a state-free leaf, which has no CpuContext).
++constexpr int kMaxTraced = 256;
++constexpr uint64_t kTraceFirst = 40, kTraceEvery = 1000;
++std::array<std::atomic<uint32_t>, kMaxTraced> g_traced{};
++std::array<std::atomic<uint64_t>, kMaxTraced> g_traceHits{};
++
++int TracedSlot(uint32_t address) {
++    for (int i = 0; i < kMaxTraced; ++i)
++        if (g_traced[i].load(std::memory_order_relaxed) == address) return i;
++    return -1;
++}
++uint8_t& FilterByte(uint32_t address);  // defined below, outside the anonymous namespace
++
++void RebuildFilter() {
++    for (int i = 0; i < kMaxTraced; ++i)
++        if (const uint32_t a = g_traced[i].load()) FilterByte(a) = 1;
++}
++
++bool Trace(uint32_t address) {
++    if (TracedSlot(address) >= 0) return true;
++    for (int i = 0; i < kMaxTraced; ++i) {
++        uint32_t empty = 0;
++        if (g_traced[i].compare_exchange_strong(empty, address)) {
++            g_traceHits[i] = 0;
++            FilterByte(address) = 1;
++            return true;
++        }
++    }
++    return false;
++}
++
++void Untrace(uint32_t address) {  // 0 = all
++    for (int i = 0; i < kMaxTraced; ++i)
++        if (address == 0 || g_traced[i].load() == address) g_traced[i] = 0;
++    for (int i = 0; i < 65536; ++i) FilterByte(uint32_t(i) << 2) = 0;
++    RebuildFilter();
++}
++
++// debug/groups.txt: "name addr addr ..." per line (hex, '#' comments), loaded by trace-group.
++std::vector<uint32_t> Group(const std::string& name) {
++    std::ifstream in(Dir() / "groups.txt");
++    std::string line;
++    while (std::getline(in, line)) {
++        const auto c = Parse(line);
++        if (!c || c->name != name) continue;
++        std::vector<uint32_t> out;
++        for (const auto& a : c->args) {
++            if (a.front() == '#') break;
++            out.push_back(static_cast<uint32_t>(std::strtoul(a.c_str(), nullptr, 16)));
++        }
++        return out;
++    }
++    return {};
++}
++
++struct Watch {
++    uint32_t address, size;
++    std::string name;
++    std::vector<uint8_t> last;
++};
++std::vector<Watch> g_watches;
++
++std::vector<uint8_t> Bytes(uint32_t a, uint32_t n) {
++    std::vector<uint8_t> v(n);
++    for (uint32_t i = 0; i < n; ++i) v[i] = Read8(a + i);
++    return v;
++}
++std::string Hex(const std::vector<uint8_t>& v) {
++    std::string s;
++    char b[3];
++    for (uint8_t x : v) std::snprintf(b, sizeof b, "%02X", x), s += b;
++    return s;
++}
++
++bool ParseHex32(const std::string& text, uint32_t& out) {
++    char* end = nullptr;
++    const unsigned long v = std::strtoul(text.c_str(), &end, 16);
++    if (text.empty() || *end) return false;
++    out = static_cast<uint32_t>(v);
++    return true;
++}
++
++void Run(const Command& c) {
++    const auto& a = c.args;
++    if (c.name == "help") {
++        Log("commands: state | peek ADDR N | poke ADDR HEX | watch ADDR N [NAME] | unwatch ADDR | date | "
++            "goto-date MM-DD | dump NAME | trace ADDR... | trace-group NAME | untrace ADDR|all | trace-stats");
++    } else if (c.name == "state") {
++        LogState("state");
++    } else if (c.name == "peek" && a.size() == 2) {
++        uint32_t addr = 0;
++        const int n = std::atoi(a[1].c_str());
++        if (!ParseHex32(a[0], addr) || n < 1 || n > 256 || !Memory::Contains(addr, n)) return Log("peek: bad address or size");
++        Log("peek %08X %s", addr, Hex(Bytes(addr, n)).c_str());
++    } else if (c.name == "poke" && a.size() == 2) {
++        uint32_t addr = 0;
++        const std::string& h = a[1];
++        if (!ParseHex32(a[0], addr) || h.size() % 2 || !Memory::Contains(addr, uint32_t(h.size() / 2))) return Log("poke: bad arguments");
++        for (size_t i = 0; i < h.size(); i += 2) Memory::Write8(addr + uint32_t(i / 2), uint8_t(std::stoul(h.substr(i, 2), nullptr, 16)));
++        Log("poked %08X %s", addr, h.c_str());
++    } else if (c.name == "watch" && (a.size() == 2 || a.size() == 3)) {
++        uint32_t addr = 0;
++        const int n = std::atoi(a[1].c_str());
++        if (!ParseHex32(a[0], addr) || n < 1 || n > 64 || !Memory::Contains(addr, n)) return Log("watch: bad address or size");
++        g_watches.push_back({addr, uint32_t(n), a.size() == 3 ? a[2] : a[0], Bytes(addr, n)});
++        Log("watch %s %08X+%d = %s", g_watches.back().name.c_str(), addr, n, Hex(g_watches.back().last).c_str());
++    } else if (c.name == "unwatch" && a.size() == 1) {
++        uint32_t addr = 0;
++        ParseHex32(a[0], addr);
++        std::erase_if(g_watches, [&](const Watch& w) { return w.address == addr; });
++        Log("unwatch %08X", addr);
++    } else if (c.name == "trace" && !a.empty()) {
++        for (const auto& t : a) {
++            uint32_t addr = 0;
++            if (!ParseHex32(t, addr)) { Log("trace: bad address %s", t.c_str()); continue; }
++            Log(Trace(addr) ? "trace %08X on" : "trace %08X: table full", addr);
++        }
++    } else if (c.name == "trace-group" && a.size() == 1) {
++        const auto group = Group(a[0]);
++        if (group.empty()) return Log("trace-group: no group '%s' in %s", a[0].c_str(), (Dir() / "groups.txt").string().c_str());
++        for (uint32_t addr : group) Trace(addr);
++        Log("trace-group %s: %zu functions on", a[0].c_str(), group.size());
++    } else if (c.name == "untrace" && a.size() == 1) {
++        uint32_t addr = 0;
++        if (a[0] != "all" && !ParseHex32(a[0], addr)) return Log("untrace: ADDR or all");
++        Untrace(addr);
++        Log("untrace %s", a[0].c_str());
++    } else if (c.name == "trace-stats") {
++        for (int i = 0; i < kMaxTraced; ++i)
++            if (const uint32_t addr = g_traced[i].load()) Log("trace-stats %08X: %llu calls", addr, (unsigned long long)g_traceHits[i].load());
++    } else if (c.name == "date") {
++        Log("date %s", DateText(Date()).c_str());
++    } else if (c.name == "goto-date" && a.size() == 1) {
++        const uint32_t state = Read32(kSeasonState);
++        const auto day = ParseMonthDay(a[0]);
++        if (!state || Date().day < 0 || !day) return Log("goto-date: no Season / MLB Life date, or bad MM-DD");
++        // Today and the day before, so the next Daily Progress / calendar skip starts from it.
++        Memory::Write16(state + 4, uint16_t(*day));
++        Memory::Write16(state + 6, uint16_t(*day > 0 ? *day - 1 : 0));
++        Log("goto-date %s", DateText(Date()).c_str());
++    } else if (c.name == "dump" && a.size() == 1) {
++        const std::filesystem::path base = Dir() / a[0];
++        for (auto [ext, addr, size] : {std::tuple{".mem1", 0x80000000u, 0x01800000u}, std::tuple{".mem2", 0x90000000u, 0x08000000u}})
++            if (Memory::Contains(addr, size)) {
++                auto file = base;
++                file += ext;
++                std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(Memory::GetPointer(addr, size)), size);
++            }
++        Log("dumped %s.mem1 / .mem2", base.string().c_str());
++    } else {
++        Log("unknown command '%s' (help lists them)", c.name.c_str());
++    }
++}
++
++void RunCommandFile() {
++    const std::filesystem::path file = Dir() / "cmd.txt";
++    std::error_code ec;
++    if (!std::filesystem::exists(file, ec)) return;
++    std::stringstream text;
++    text << std::ifstream(file).rdbuf();
++    std::filesystem::remove(file, ec);
++    std::string line;
++    while (std::getline(text, line))
++        if (const auto c = Parse(line)) Run(*c);
++}
++
++void CheckWatches() {
++    for (Watch& w : g_watches) {
++        auto now = Bytes(w.address, w.size);
++        if (now == w.last) continue;
++        Log("watch %s %08X: %s -> %s (scene %u, date %s)", w.name.c_str(), w.address, Hex(w.last).c_str(), Hex(now).c_str(),
++            Scene().current, DateText(Date()).c_str());
++        w.last = std::move(now);
++    }
++}
++
++// A date that does not move for 60 s: logged once per (scene, day).
++void CheckStall() {
++    using Clock = std::chrono::steady_clock;
++    static int lastDay = -2;
++    static uint32_t lastScene = 0;
++    static Clock::time_point since = Clock::now();
++    static bool reported = false;
++    const int day = Date().day;
++    const uint32_t scene = Scene().current;
++    if (day != lastDay || scene != lastScene) {
++        lastDay = day, lastScene = scene, since = Clock::now(), reported = false;
++        return;
++    }
++    if (day >= 0 && !reported && Clock::now() - since > std::chrono::seconds(60)) {
++        reported = true;
++        LogState("date unchanged for 60 s");
++    }
++}
++
++// Frames stopped: the guest is stuck in a loop or a wait, so Draw no longer runs.
++void Watchdog() {
++    uint64_t last = g_frames.load();
++    int still = 0;
++    bool reported = false;
++    for (;;) {
++        std::this_thread::sleep_for(std::chrono::seconds(1));
++        const uint64_t now = g_frames.load();
++        if (now != last) {
++            last = now, still = 0;
++            if (reported) Log("frames resumed"), reported = false;
++            continue;
++        }
++        if (++still == 10 && !reported) {
++            reported = true;
++            LogState("no frame for 10 s");
++        }
++    }
++}
++
++}  // namespace
++
++bool Enabled() {
++    static const bool on = [] {
++        const char* v = std::getenv("MLBPP_DEBUG");
++        return v && *v && *v != '0';
++    }();
++    return on;
++}
++
++void OnHostFrame() {
++    if (!Enabled()) return;
++    static const bool started = [] {
++        Log("debug console on: commands in %s", (Dir() / "cmd.txt").string().c_str());
++        std::thread(Watchdog).detach();
++        return true;
++    }();
++    (void)started;
++    ++g_frames;
++    // Every scene change, so a log always says which screen the game was on.
++    static uint32_t lastScene = 0;
++    if (const SceneInfo s = Scene(); s.current != lastScene) {
++        Log("scene %u -> %u (next %u, date %s)", lastScene, s.current, s.next, DateText(Date()).c_str());
++        lastScene = s.current;
++    }
++    RunCommandFile();
++    CheckWatches();
++    CheckStall();
++}
++
++}  // namespace debug_console
++
++// Without translation.trace_entries nothing calls this and the table stays zero.
++extern "C" uint8_t g_wiicompiled_trace_bits[65536] = {};
++
++namespace debug_console {
++namespace {
++uint8_t& FilterByte(uint32_t address) { return g_wiicompiled_trace_bits[(address >> 2) & 0xFFFFu]; }
++}  // namespace
++}  // namespace debug_console
++
++extern "C" void WiicompiledTraceEnter(uint32_t address, CpuContext* ctx) {
++    using namespace debug_console;
++    const int slot = TracedSlot(address);
++    if (slot < 0) return;  // another function sharing the filter byte
++    const uint64_t n = ++g_traceHits[slot];
++    if (n > kTraceFirst && n % kTraceEvery != 0) return;
++    if (ctx)
++        Log("trace %08X #%llu r3=%08X r4=%08X r5=%08X r6=%08X r7=%08X lr=%08X", address, (unsigned long long)n, ctx->gpr[3],
++            ctx->gpr[4], ctx->gpr[5], ctx->gpr[6], ctx->gpr[7], ctx->lr);
++    else
++        Log("trace %08X #%llu (state-free leaf, no registers)", address, (unsigned long long)n);
++}
+diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
+--- a/runtime/src/settings_overlay.cpp
++++ b/runtime/src/settings_overlay.cpp
+@@ -1,6 +1,7 @@
+ #include "settings_overlay.h"
+ #include "match_benchmark.h"
+ #include "stadium_viewer.h"
++#include "debug_console.h"
+ #include "season_probe.h"
+ #include "player_password.h"
+ #include "season_cap.h"
+@@ -1715,6 +1716,7 @@ void Draw() noexcept {
+     match_benchmark::OnHostFrame();
+     stadium_viewer::OnHostFrame();
+     season_probe::OnHostFrame();
++    debug_console::OnHostFrame();
+     season_cap::OnHostFrame();
+     player_password::OnHostFrame();
+     two_way::OnHostFrame();
+diff --git a/runtime/tests/debug_console_tests.cpp b/runtime/tests/debug_console_tests.cpp
+new file mode 100644
+--- /dev/null
++++ b/runtime/tests/debug_console_tests.cpp
+@@ -0,0 +1,23 @@
++// debug_console.h: command parsing and the game's leap-year day numbering.
++#include "debug_console.h"
++#include <cassert>
++#include <cstdio>
++
++using namespace debug_console;
++
++int main() {
++    assert(MonthDay(0) == std::make_pair(1, 1));
++    assert(MonthDay(59) == std::make_pair(2, 29));
++    assert(MonthDay(191) == std::make_pair(7, 10));   // seen on screen: day 191 = 7/10
++    assert(MonthDay(359) == std::make_pair(12, 25));  // the 12/25 used to roll the year
++    assert(MonthDay(365) == std::make_pair(12, 31));
++    assert(!MonthDay(366));
++    assert(DayOfYear(7, 14) == 195);
++    assert(ParseMonthDay("07-14") == 195 && ParseMonthDay("7-14") == 195);
++    assert(!ParseMonthDay("2-30") && !ParseMonthDay("13-01") && !ParseMonthDay("7-14x"));
++    for (int d = 0; d < 366; ++d) assert(DayOfYear(MonthDay(d)->first, MonthDay(d)->second) == d);
++    const auto c = Parse("  watch 8104B5A8 4 season \r\n");
++    assert(c && c->name == "watch" && c->args.size() == 3 && c->args[2] == "season");
++    assert(!Parse("# comment") && !Parse("   "));
++    std::puts("debug_console tests: ok");
++}
+diff --git a/translator/src/Translator.Cli/Program.cs b/translator/src/Translator.Cli/Program.cs
+--- a/translator/src/Translator.Cli/Program.cs
++++ b/translator/src/Translator.Cli/Program.cs
+@@ -134,6 +134,7 @@ TranslationOptions WithProjectFrontEndPolicy(
+     {
+         AllowUnsupportedInstructions = translation.AllowUnsupportedInstructions,
+         ImmediateOverrides = translation.ImmediateOverrides.Count == 0 ? null : translation.ImmediateOverrides,
++        EmitTraceEntries = translation.TraceEntries,
+         // Splicing a body whose runtime winner is a native registration, a
+         // dropped translation or a Kamek overlay would silently keep executing
+         // the original bytes.
+@@ -3964,6 +3965,7 @@ static TranslationOptions WithProjectCodegenPolicy(
+     {
+         AllowUnsupportedInstructions = translation.AllowUnsupportedInstructions,
+         ImmediateOverrides = translation.ImmediateOverrides.Count == 0 ? null : translation.ImmediateOverrides,
++        EmitTraceEntries = translation.TraceEntries,
+         // Leaf ABI spill elision is structurally self-guarding: it requires a
+         // matched save/restore pair inside the emitted body of a single-return
+         // leaf, so a partial mod chunk that only carries one half of an ABI
+diff --git a/translator/src/Translator.Cli/TranslationProjectConfig.cs b/translator/src/Translator.Cli/TranslationProjectConfig.cs
+--- a/translator/src/Translator.Cli/TranslationProjectConfig.cs
++++ b/translator/src/Translator.Cli/TranslationProjectConfig.cs
+@@ -110,7 +110,8 @@ internal sealed class TranslationProjectConfig
+             entryPoints,
+             functionMapPath,
+             dto.Translation?.AllowUnsupportedInstructions ?? false,
+-            immediateOverrides);
++            immediateOverrides,
++            dto.Translation?.TraceEntries ?? false);
+ 
+         var abiDirectories = (dto.Runtime?.NativeAbiDirectories ?? [])
+             .Select(pathValue => ResolvePath(workspaceRoot, pathValue))
+@@ -420,6 +421,7 @@ internal sealed class TranslationProjectConfig
+         public FunctionMapDto? FunctionMap { get; init; }
+         public bool? AllowUnsupportedInstructions { get; init; }
+         public List<ImmediateOverrideDto>? ImmediateOverrides { get; init; }
++        public bool? TraceEntries { get; init; }
+     }
+ 
+     // A cmpwi/cmplwi/addi/li whose immediate the runtime supplies (WiicompiledImmediate); expect is the
+@@ -499,7 +501,8 @@ internal sealed record ProjectTranslation(
+     IReadOnlyList<uint> EntryPoints,
+     string? FunctionMapPath,
+     bool AllowUnsupportedInstructions,
+-    IReadOnlyDictionary<uint, long> ImmediateOverrides);
++    IReadOnlyDictionary<uint, long> ImmediateOverrides,
++    bool TraceEntries = false);
+ internal sealed record ProjectRuntime(
+     IReadOnlyList<string> NativeAbiDirectories,
+     string NativeRegistrationRoot);
+diff --git a/translator/src/Translator.Core/CodeGen/CxxLinearCodeGenerator.StateFreeAbi.cs b/translator/src/Translator.Core/CodeGen/CxxLinearCodeGenerator.StateFreeAbi.cs
+--- a/translator/src/Translator.Core/CodeGen/CxxLinearCodeGenerator.StateFreeAbi.cs
++++ b/translator/src/Translator.Core/CodeGen/CxxLinearCodeGenerator.StateFreeAbi.cs
+@@ -63,6 +63,7 @@ public sealed partial class CxxLinearCodeGenerator
+         public static readonly Regex AggregateReturn = new(@"\breturn\s*\{", Options);
+ 
+         public static readonly Regex ContextWord = new(@"\bctx\b", Options);
++        public static readonly Regex TraceEnter = new(@"MKW_TRACE_ENTER\((?<a>0x[0-9A-Fa-f]{8}u), ctx\);", Options);
+ 
+         public static readonly Regex BoundaryDirectCall = new(
+             @"(?m)^(?<pad>\s*)InvokeDirectCpu<0x(?<address>[0-9A-Fa-f]{8})u>\(ctx\);\s*$", Options);
+@@ -608,6 +609,8 @@ public sealed partial class CxxLinearCodeGenerator
+             throw new InvalidOperationException($"State-free ABI found an unterminated body for 0x{entryPoint:X8}.");
+ 
+         var body = code[(openBrace + 1)..closeBrace];
++        // A state-free clone has no CpuContext: its trace check records the entry without registers.
++        body = StateFreePatterns.TraceEnter.Replace(body, "MKW_TRACE_ENTER_NOCTX(${a});");
+         body = StateFreePatterns.DifferentialBlock.Replace(body, Environment.NewLine);
+         body = RemoveStateFreeDirectCallFallbacks(body);
+ 
+diff --git a/translator/src/Translator.Core/CodeGen/CxxLinearCodeGenerator.cs b/translator/src/Translator.Core/CodeGen/CxxLinearCodeGenerator.cs
+--- a/translator/src/Translator.Core/CodeGen/CxxLinearCodeGenerator.cs
++++ b/translator/src/Translator.Core/CodeGen/CxxLinearCodeGenerator.cs
+@@ -37,6 +37,12 @@ public sealed partial class CxxLinearCodeGenerator
+ 
+     private const int FunctionBodyBuilderCapacity = 16 * 1024;
+ 
++    /// <summary>
++    /// translation.trace_entries: each function starts with <c>MKW_TRACE_ENTER(address, ctx)</c>, a
++    /// per-function check the runtime turns on without rebuilding (debug console <c>trace</c>).
++    /// </summary>
++    public bool EmitTraceEntries { get; init; }
++
+     public CxxLinearCodeGenerator(IGuestFunctionAbiProvider? guestAbiProvider = null)
+     {
+         _guestAbiProvider = guestAbiProvider ?? EmptyGuestFunctionAbiProvider.Instance;
+@@ -283,6 +289,8 @@ public sealed partial class CxxLinearCodeGenerator
+             try
+             {
+                 body.AppendLine("{");
++                if (EmitTraceEntries)
++                    body.AppendLine($"    MKW_TRACE_ENTER(0x{entryPoint:X8}u, ctx);");
+                 foreach (var local in orderedLocals)
+                 {
+                     var representation = types.Get(local);
+diff --git a/translator/src/Translator.Core/Translation/FunctionTranslator.cs b/translator/src/Translator.Core/Translation/FunctionTranslator.cs
+--- a/translator/src/Translator.Core/Translation/FunctionTranslator.cs
++++ b/translator/src/Translator.Core/Translation/FunctionTranslator.cs
+@@ -75,7 +75,11 @@ public sealed record TranslationOptions(
+     /// Instructions (cmpwi/cmplwi/addi/li) whose immediate the runtime decides: address to the
+     /// expected original immediate. They emit <c>WiicompiledImmediate(address, original)</c>.
+     /// </summary>
+-    IReadOnlyDictionary<uint, long>? ImmediateOverrides = null)
++    IReadOnlyDictionary<uint, long>? ImmediateOverrides = null,
++    /// <summary>
++    /// translation.trace_entries: emit <c>MKW_TRACE_ENTER</c> at each function's entry.
++    /// </summary>
++    bool EmitTraceEntries = false)
+ {
+     public static TranslationOptions Default { get; } = new();
+ }
+@@ -729,7 +733,7 @@ public sealed class FunctionTranslator
+         RepresentationEnvironment types,
+         TranslationOptions options)
+     {
+-        return new CxxLinearCodeGenerator(_guestAbiProvider).EmitWithFacts(
++        return new CxxLinearCodeGenerator(_guestAbiProvider) { EmitTraceEntries = options.EmitTraceEntries }.EmitWithFacts(
+             entryPoint,
+             ssa,
+             signature,
+diff --git a/translator/tests/Translator.Tests/TraceEntryTests.cs b/translator/tests/Translator.Tests/TraceEntryTests.cs
+new file mode 100644
+--- /dev/null
++++ b/translator/tests/Translator.Tests/TraceEntryTests.cs
+@@ -0,0 +1,29 @@
++using System;
++using Translator.Core.Translation;
++using Xunit;
++
++namespace Translator.Tests;
++
++// translation.trace_entries: every translated function starts with MKW_TRACE_ENTER(address, ctx).
++public sealed class TraceEntryTests
++{
++    private const uint Entry = 0x80001000;
++
++    private static string Translate(bool trace)
++    {
++        var image = TranslatorCppTestHarness.CreateImage(
++            (Entry + 0x00, 0x38600001), // li r3, 1
++            (Entry + 0x04, 0x4E800020)); // blr
++        return new FunctionTranslator(image).Translate(
++            Entry,
++            TranslationOptions.Default with { MaxBytes = 0x8, AllowUnsupportedInstructions = true, EmitTraceEntries = trace }).CxxCode;
++    }
++
++    [Fact]
++    public void TraceEntriesEmitTheCheckAtTheEntry() =>
++        Assert.Contains("MKW_TRACE_ENTER(0x80001000u, ctx);", Translate(true), StringComparison.Ordinal);
++
++    [Fact]
++    public void WithoutTheOptionThereIsNoCheck() =>
++        Assert.DoesNotContain("MKW_TRACE_ENTER", Translate(false), StringComparison.Ordinal);
++}
