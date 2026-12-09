@@ -1,0 +1,40 @@
+diff --git a/src/decompnet/app/agents.py b/src/decompnet/app/agents.py
+index 296d68e..78ddd04 100644
+--- a/src/decompnet/app/agents.py
++++ b/src/decompnet/app/agents.py
+@@ -1092,6 +1092,8 @@ class Manager:
+ 
+     def prompt(self, s: Session) -> str:
+         text = self._prompt(s)
++        if s.model:
++            text += f"\nYour configured model: {s.model}.\n"
+         # the know-how every session reads first, given up front (saves each session its first tool calls)
+         ov = self.net.overview(s.slug)  # (only its platform's parts: tools.for_platform)
+         text += "\nKnow-how you'd otherwise read with guide() (more topics: guide()):\n\n" + tools.up_front(
+diff --git a/tests/test_agents.py b/tests/test_agents.py
+index fc39c47..f8056fa 100644
+--- a/tests/test_agents.py
++++ b/tests/test_agents.py
+@@ -556,6 +556,22 @@ def test_an_api_helper_starts_again_with_its_endpoints_key(tmp_path, quiet):
+         later.restart(sid)
+ 
+ 
++def test_prompt_identifies_the_helper_model_for_project_instructions(tmp_path, monkeypatch):
++    net = _game(tmp_path)
++    m = agents.Manager(net, tmp_path, URL)
++    monkeypatch.setattr(m, "_prompt", lambda session: "Work on the project.")
++    monkeypatch.setattr(net, "overview", lambda slug: {"platform": "n64", "kind": "rom",
++                                                       "compiler": {"toolchain": "gcc-2.7.2-kmc"}})
++    monkeypatch.setattr(agents.tools, "up_front", lambda *args: "")
++    monkeypatch.setattr(net.knowledge, "for_prompt", lambda slug: "")
++    net.set_instructions("game", "Luna claims easiest; Sol claims hardest.")
++    for model in ("gpt-6-luna#medium", "gpt-6.1-sol#high"):
++        session = agents.Session("1", "codex", "codex-1", "game", "codex-1", {"model": model})
++        prompt = m.prompt(session)
++        assert f"Your configured model: {model}." in prompt
++        assert "Luna claims easiest; Sol claims hardest." in prompt
++
++
+ def test_the_prompt_gives_the_compile_budget_the_guide_gives(tmp_path, monkeypatch):
+     """The prompt said "no better after 4 compiles in a row" while the guide said "~20"."""
+     net = _game(tmp_path)

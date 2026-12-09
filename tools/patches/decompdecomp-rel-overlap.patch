@@ -1,0 +1,79 @@
+diff --git a/src/decompnet/consoles/gc_wii/scratch.py b/src/decompnet/consoles/gc_wii/scratch.py
+index 36e4fbb..0da18cb 100644
+--- a/src/decompnet/consoles/gc_wii/scratch.py
++++ b/src/decompnet/consoles/gc_wii/scratch.py
+@@ -114,8 +114,11 @@ def _next_linker(compiler: str, log_tail: str) -> str | None:
+ 
+ def _use_linker(root: Path, game_id: str, compiler: str, sources: list[str], rels: bool) -> None:
+     cfg = root / "config" / game_id / "config.yml"
+-    cfg.write_text(re.sub(r"^mw_comment_version: \d+$", f"mw_comment_version: {comment_version(compiler)}",
+-                          cfg.read_text(encoding="utf-8"), count=1, flags=re.M), encoding="utf-8")
++    text = cfg.read_text(encoding="utf-8")
++    updated = re.sub(r"^mw_comment_version: \d+$", f"mw_comment_version: {comment_version(compiler)}",
++                     text, count=1, flags=re.M)
++    if updated != text:
++        cfg.write_text(updated, encoding="utf-8")
+     _write_configure(root, game_id, compiler, sources, rels)
+ 
+ 
+@@ -636,6 +639,11 @@ def _overlap_hint(root: Path, game_id: str, log_tail: str) -> str | None:
+         return None
+     start, end, inner = int(m.group(2), 16), int(m.group(3), 16), int(m.group(4), 16)
+     path = root / "config" / game_id / "symbols.txt"
++    if module := re.search(r"While loading object '([^']+)\.rel'", log_tail):
++        name = re.sub(r"[^A-Za-z0-9_]", "_", Path(module.group(1)).name)
++        path = path.parent / "rels" / name / "symbols.txt"
++        if not path.exists():
++            return None
+     text = path.read_text(encoding="utf-8") if path.exists() else ""
+     line_re = r"^(\S+) = \.text:0x([0-9A-Fa-f]{8});(.*?)size:0x([0-9A-Fa-f]+)(.*)$"
+     lines = text.splitlines()
+diff --git a/tests/test_dtksplits.py b/tests/test_dtksplits.py
+index 5c43b53..2bf7551 100644
+--- a/tests/test_dtksplits.py
++++ b/tests/test_dtksplits.py
+@@ -115,6 +115,23 @@ def test_hand_written_code_gets_a_function_hint(tmp_path):
+     assert _overlap_hint(tmp_path, "RMCP01", "some other failure") is None
+ 
+ 
++def test_overlap_hint_updates_the_rel_instead_of_the_program(tmp_path):
++    from decompnet.consoles.gc_wii.scratch import _overlap_hint
++
++    config = tmp_path / "config" / "TEST01"
++    module = config / "rels" / "module"
++    module.mkdir(parents=True)
++    program = config / "symbols.txt"
++    program.write_text("# program symbols stay unchanged\n", encoding="utf-8")
++    symbols = module / "symbols.txt"
++    symbols.write_text("fn_module = .text:0x00000100; // type:function size:0x30\n", encoding="utf-8")
++    tail = "Failed: While loading object 'module.rel'\nOverlapping functions 0:0x100-0:0x130 -> 0:0x104"
++    assert _overlap_hint(tmp_path, "TEST01", tail) == "0x00000100"
++    assert "size:0x4\n" in symbols.read_text(encoding="utf-8")
++    assert program.read_text(encoding="utf-8") == "# program symbols stay unchanged\n"
++    assert _overlap_hint(tmp_path, "TEST01", tail) is None
++
++
+ def test_a_link_failure_tries_the_next_newer_linker(monkeypatch, tmp_path):
+     from decompnet.consoles.gc_wii import scratch as scratch_dtk
+ 
+@@ -130,6 +147,20 @@ def test_a_link_failure_tries_the_next_newer_linker(monkeypatch, tmp_path):
+     assert scratch_dtk.comment_version("GC/2.7") == 11
+ 
+ 
++def test_linker_switch_preserves_unchanged_analysis_config(monkeypatch, tmp_path):
++    from decompnet.consoles.gc_wii import scratch
++
++    config = tmp_path / "config" / "TEST01" / "config.yml"
++    config.parent.mkdir(parents=True)
++    config.write_text("mw_comment_version: 14\n", encoding="utf-8")
++    import os
++    os.utime(config, ns=(1_000_000_000, 1_000_000_000))
++    before = config.stat().st_mtime_ns
++    monkeypatch.setattr(scratch, "_write_configure", lambda *args: None)
++    scratch._use_linker(tmp_path, "TEST01", "Wii/1.3", [], False)
++    assert config.stat().st_mtime_ns == before
++
++
+ def test_hand_written_code_cut_in_two_becomes_one_function(tmp_path):
+     """dtk's first analysis of Mario Kart Wii cuts DWCi_Np_CPUCopyFast (0x800E941C, 0x984 bytes) in two and then can't
+     read that back ("Overlapping functions 0x800E9D34-0x800E9DA0 -> 0x800E9D44"): the two become one function again,
