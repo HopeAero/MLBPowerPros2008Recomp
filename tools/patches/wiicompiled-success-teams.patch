@@ -1,7 +1,7 @@
 diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
 --- a/runtime/include/runtime_config.h
 +++ b/runtime/include/runtime_config.h
-@@ -47,6 +47,7 @@
+@@ -47,6 +47,7 @@ struct RuntimeUserConfig {
      std::optional<bool> modernLeagues;   // [season] modern_leagues: Houston in the AL West (15 and 15)
      std::optional<bool> modernPostseason;  // [season] modern_postseason: 12-team format for new games
      std::optional<bool> arrangeCustomMarks;  // [arrange] custom_marks: PNG marks and logos per Arrange team
@@ -9,7 +9,7 @@ diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
      std::optional<bool> arrangeCustomUniforms;  // [arrange] custom_uniforms: imported uniforms per Arrange team
      std::optional<bool> twoWayPlayer;    // [season] two_way_player: a starting pitcher can also be the DH
      // Lighter graphics (hle/mlb/gfx_options.cpp), launcher VIDEO tab; all as on the Wii by default.
-@@ -488,6 +489,7 @@
+@@ -488,6 +489,7 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
      config.modernLeagues = FindConfigValue<bool>(document, "season", "modern_leagues");
      config.modernPostseason = FindConfigValue<bool>(document, "season", "modern_postseason");
      config.arrangeCustomMarks = FindConfigValue<bool>(document, "arrange", "custom_marks");
@@ -17,7 +17,7 @@ diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
      config.arrangeCustomUniforms = FindConfigValue<bool>(document, "arrange", "custom_uniforms");
      config.twoWayPlayer = FindConfigValue<bool>(document, "season", "two_way_player");
      if (auto value = FindConfigValue<std::string>(document, "video", "shadows");
-@@ -1012,6 +1014,15 @@
+@@ -1012,6 +1014,15 @@ inline bool SetArrangeCustomMarks(bool value) {
      return WriteSetting("arrange", "custom_marks", value ? "true" : "false");
  }
  
@@ -36,19 +36,19 @@ diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
 diff --git a/runtime/src/hle/mlb/game_heaps.cpp b/runtime/src/hle/mlb/game_heaps.cpp
 --- a/runtime/src/hle/mlb/game_heaps.cpp
 +++ b/runtime/src/hle/mlb/game_heaps.cpp
-@@ -21,6 +21,11 @@
- // Custom Arrange uniforms ([arrange] custom_uniforms): reserves its MEM2 arena below the marks one
- // (src/hle/mlb/arrange_uniforms.cpp).
+@@ -23,6 +23,11 @@
  namespace arrange_uniforms {
-+uint32_t ReserveGuestMemory(uint32_t low, uint32_t high);
-+}
+ uint32_t ReserveGuestMemory(uint32_t low, uint32_t high);
+ }
 +// Success mode's teams in Exhibition ([exhibition] success_teams): their player tables
 +// (src/hle/mlb/success_teams.cpp).
 +namespace success_teams {
- uint32_t ReserveGuestMemory(uint32_t low, uint32_t high);
- }
++uint32_t ReserveGuestMemory(uint32_t low, uint32_t high);
++}
  
-@@ -58,6 +63,7 @@
+ namespace mlb_heaps {
+ 
+@@ -58,6 +63,7 @@ uint32_t Setup(CpuContext* cpu) {
      set(kMem2Hi, arrange_marks::ReserveGuestMemory(lo2, get(kMem2Hi)));
      // Custom Arrange uniforms ([arrange] custom_uniforms): their textures live below the marks arena.
      set(kMem2Hi, arrange_uniforms::ReserveGuestMemory(lo2, get(kMem2Hi)));
@@ -56,53 +56,27 @@ diff --git a/runtime/src/hle/mlb/game_heaps.cpp b/runtime/src/hle/mlb/game_heaps
      const uint32_t arena2 = (get(kMem2Hi) - lo2) & ~31u;
      const uint32_t size2 = std::max(arena2, kRetailMem2HeapSize);
      set(kMem2Lo, (lo2 + size2 + 31) & ~31u);
-diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
---- a/runtime/src/launcher.cpp
-+++ b/runtime/src/launcher.cpp
-@@ -1276,6 +1276,21 @@
-                            "initial."),
-                         YesNo(), RuntimeConfigFile::ArrangeCustomMarks(false) ? 1 : 0};
-     arrangeMarks.experimental = true;
-+    Option successTeams{Tr("EQUIPOS DE SUCCESS EN EXHIBITION", "SUCCESS TEAMS IN EXHIBITION"),
-+                        Tr("Añade a la lista de equipos de Exhibition los diez equipos del modo Success (Green "
-+                           "Apples, Golden Apples y sus rivales) en los huecos de Arrange 23 a 32 que estén libres; "
-+                           "L en la selección de equipos los muestra aunque esos huecos tengan equipo. Con sus "
-+                           "jugadores del disco. El resto de cada roster son jugadores genéricos, como los que "
-+                           "arma Success. Marvin y los demás personajes todavía se ven como jugadores normales: lo que "
-+                           "los distingue son piezas que solo carga Success.",
-+                           "Adds Success mode's ten teams (Green Apples, Golden Apples and their rivals) to "
-+                           "Exhibition's team list, in Arrange places 23 to 32 while they are free; L on the team "
-+                           "select shows them even where those places hold a team. With their players from the "
-+                           "disc. The rest of each roster are generic players, like the ones Success makes. "
-+                           "Marvin and the other characters still look like ordinary players: what sets them apart are "
-+                           "pieces only Success loads."),
-+                        YesNo(), RuntimeConfigFile::SuccessTeams(false) ? 1 : 0};
-+    successTeams.experimental = true;
+diff --git a/runtime/src/hle/mlb/season_cap.cpp b/runtime/src/hle/mlb/season_cap.cpp
+--- a/runtime/src/hle/mlb/season_cap.cpp
++++ b/runtime/src/hle/mlb/season_cap.cpp
+@@ -490,7 +490,12 @@ PPC_NATIVE_OVERRIDE_VOID(80AF15EC, MLB_SpinnerSet_80AF15EC, (CpuContext* ctx), (
  
-     const std::string savedLanguage = RuntimeConfigFile::UiLanguage("auto");
-     Option language{"IDIOMA / LANGUAGE",
-@@ -1451,7 +1466,7 @@
-         {"AUDIO", {volume, mute}},
-         {Tr("CONTROLES", "CONTROLS"), {wiimote}},
-         {Tr("INTERFAZ", "INTERFACE"), {launcherOption, language}},
--        {Tr("MEJORAS", "ENHANCEMENTS"), {seasons, universalDh, modernLeagues, modernPostseason, arrangeMarks, twoWay}},
-+        {Tr("MEJORAS", "ENHANCEMENTS"), {seasons, universalDh, modernLeagues, modernPostseason, arrangeMarks, twoWay, successTeams}},
-     };
-     tabs.push_back(std::move(modsTab));
-     tabs.push_back(std::move(toolsTab));
-@@ -1593,6 +1608,7 @@
-         if (label == universalDh.label) RuntimeConfigFile::SetUniversalDh(o.value != 0);
-         if (label == modernLeagues.label) RuntimeConfigFile::SetModernLeagues(o.value != 0);
-         if (label == modernPostseason.label) RuntimeConfigFile::SetModernPostseason(o.value != 0);
-+        if (label == successTeams.label) RuntimeConfigFile::SetSuccessTeams(o.value != 0);
-         if (label == arrangeMarks.label) {
-             RuntimeConfigFile::SetArrangeCustomMarks(o.value != 0);
-             if (o.value != 0) {
+ // The cap compares are in Season mode's own code, like 0x80C06534: no need to tell the modes apart
+ // (and 0x80C0C50C reads 0x80C06534 when the mode starts, before [0x8104B608] says Season mode).
++namespace success_teams {
++bool GridImmediate(uint32_t address, int32_t original, int32_t& value);  // success_teams.cpp
++}
++
+ extern "C" int32_t WiicompiledImmediate(uint32_t address, int32_t original) {
++    if (int32_t grid; success_teams::GridImmediate(address, original, grid)) return grid;
+     if (IsLifeCreationYearSite(address)) {
+         // A new MLB Life career is made before the new game is set up (0x80BB0B78, where the year
+         // offset is set): its creation screens follow the enabled pack's start year.
 diff --git a/runtime/src/hle/mlb/success_teams.cpp b/runtime/src/hle/mlb/success_teams.cpp
 new file mode 100644
 --- /dev/null
 +++ b/runtime/src/hle/mlb/success_teams.cpp
-@@ -0,0 +1,518 @@
+@@ -0,0 +1,808 @@
 +// MLB Power Pros 2008 (RL8E54): Success mode's ten teams in Exhibition ([exhibition] success_teams).
 +//
 +// Found by disassembly and live probing (docs/ingenieria-inversa.md, "Equipos de Success en Exhibition"):
@@ -142,7 +116,6 @@ new file mode 100644
 +extern "C" void func_807BA280(CpuContext*);
 +extern "C" void func_807BA47C(CpuContext*);
 +extern "C" void func_8067275C(CpuContext*);
-+extern "C" void func_80CD7A78(CpuContext*);
 +extern "C" void func_80CD9F68(CpuContext*);
 +
 +namespace success_teams {
@@ -150,14 +123,24 @@ new file mode 100644
 +constexpr uint32_t kRecord = 0xB0, kFirstId = 4001, kIds = 1000, kSpecialLast = 4056;
 +constexpr uint32_t kRosterEntries = 40, kLineupBytes = 0x48, kTeams = 10, kFirstTeam = 0x43;
 +constexpr uint32_t kPlayersBytes = 0x2B000, kRostersBytes = kTeams * kRosterEntries * 8;
-+constexpr uint32_t kArenaBytes = 0x30000;
++constexpr uint32_t kArenaBytes = 0x50000;
++// Season mode imports an Arrange team from its slot block (0x8059E108(id), 0x2448 bytes: +2 team code,
++// +0x7C up to 40 unpacked players of 0xE4 (empty = name 0xFFFF), +0x241C the indexes of the
++// players that start in AAA, +0x2444 their count). Each Success team gets one at the end of our arena.
++constexpr uint32_t kBlocks = 0x30000, kBlockBytes = 0x2448, kUnpacked = 0xE4;
 +constexpr uint32_t kPlayerBase = 0x8103CF94u, kRosterBase = 0x8103CFD0u, kLineupBase = 0x8103CFECu;
-+// List type 3 is 32 MLB / All-Star teams and the 32 Arrange slots (64 places). The grid keeps one
-+// pointer per place in a fixed array (this + 0x4D0, 64 entries: a longer list overwrites the object),
-+// so the Success teams take the last ten Arrange places (slots 23..32) while those slots are empty.
-+constexpr uint32_t kListType = 3, kListFirst = 54, kArrangePlace = 32;
-+constexpr uint32_t kGameBlock = 0x8104E1D8u;   // [+13] game mode, 0 = Exhibition
-+constexpr uint32_t kArrangeSlots = 0x3AC, kArrangeSlotBytes = 0x2448;  // in [kGameBlock]; +0 in use
++// Exhibition's lists (0x807BA280 types, counts at 0x80D9D2E8): type 3 is 32 MLB / All-Star teams and
++// the 32 Arrange slots (64 places); with another controller the game uses types 5..7 (the same plus
++// the Mii teams: 68, 67, 67). The Success teams go after the last place, ten more. The grid keeps one
++// cell pointer per place in a fixed array at +0x4D0 (68 entries); with the option the translator's
++// immediate overrides take its offset from GridImmediate, which moves it to the end of a larger
++// object (0xD10, room for kCellsCap).
++constexpr uint32_t kCountTable = 0x80D9D2E8u;
++constexpr std::array<uint32_t, 5> kListTypes = {3, 4, 5, 6, 7};
++constexpr std::array<uint32_t, 5> kListCounts = {0x40, 0x20, 0x44, 0x43, 0x43};
++constexpr uint32_t kGridAlloc = 0x807B8CD8u, kGridPlacesCompare = 0x807B9194u;
++constexpr uint32_t kOldCells = 0x4D0, kNewCells = 0xD10, kCellsCap = 80;
++constexpr uint32_t kGameBlock = 0x8104E1D8u;   // [+13] game mode: 0 Exhibition, 1 Season, 2 League
 +
 +// Exhibition order (the last places of the list): the Success story's AA team first.
 +constexpr std::array<uint8_t, kTeams> kOrder = {0x48, 0x43, 0x49, 0x4A, 0x4B, 0x4C, 0x44, 0x45, 0x46, 0x47};
@@ -166,7 +149,6 @@ new file mode 100644
 +
 +uint32_t g_arena = 0;
 +bool g_built = false, g_ok = false, g_listOn = false;
-+bool g_successPage = false;  // L on the team select: the last ten places show every Success team
 +std::vector<uint8_t> g_players(kPlayersBytes), g_rosters(kRostersBytes), g_lineups(kTeams * kLineupBytes);
 +
 +uint16_t Be16(const uint8_t* p) { return uint16_t(p[0] << 8 | p[1]); }
@@ -272,14 +254,23 @@ new file mode 100644
 +// into an index through the jump table 0x80D56C40 (each case is `li r3, index`), and the
 +// character's descriptor (0x806F059C: 0x80D60F08 + index * 0x94, indexes 0..14) has its face at
 +// +0x80 (Marvin 225, a PWM_mdl_face_success entry of the face table 0x80D57C28). 0 if none.
-+uint8_t SpecialFace(uint32_t id) {
-+    if (id < kFirstId || id > kFirstId + 15) return 0;
++int32_t SpecialIndex(uint32_t id) {
++    if (id < kFirstId || id > kFirstId + 15) return -1;
 +    const uint32_t target = Memory::Read32(0x80D56C40u + (id - kFirstId) * 4);
 +    const uint32_t li = Memory::Contains(target, 4) ? Memory::Read32(target) : 0;
-+    if ((li & 0xFFFF0000u) != 0x38600000u || (li & 0xFFFF) > 14) return 0;  // li r3, 0..14
-+    const uint32_t face = Memory::Read32(0x80D60F08u + (li & 0xFFFF) * 0x94 + 0x80);
++    if ((li & 0xFFFF0000u) != 0x38600000u || (li & 0xFFFF) > 14) return -1;  // li r3, 0..14
++    return int32_t(li & 0xFFFF);
++}
++uint8_t SpecialFace(uint32_t id) {
++    const int32_t index = SpecialIndex(id);
++    if (index < 0) return 0;
++    const uint32_t face = Memory::Read32(0x80D60F08u + uint32_t(index) * 0x94 + 0x80);
 +    return face > 0 && face < 247 ? uint8_t(face) : 0;
 +}
++
++// A special character's second copy (Marvin and Sittch are on both Apples teams; one record per id):
++// its id -> the character's own id, which MLB_SpecialIndex_806C11EC answers for.
++std::vector<uint16_t> g_copyOf(kIds, 0);
 +
 +bool Build() {
 +    std::vector<char> player, enemy1, enemy2;
@@ -319,6 +310,7 @@ new file mode 100644
 +    std::fill(g_players.begin(), g_players.end(), 0);
 +    std::fill(g_rosters.begin(), g_rosters.end(), 0);
 +    std::fill(g_lineups.begin(), g_lineups.end(), 0);
++    std::fill(g_copyOf.begin(), g_copyOf.end(), 0);
 +    std::vector<bool> used(kIds, false);
 +    uint32_t nextId = 4201;
 +    const auto place = [&](Rec& r, bool fresh, uint8_t team) -> uint16_t {
@@ -326,20 +318,24 @@ new file mode 100644
 +        const uint16_t w = uint16_t((r.b[0x50] << 8 | r.b[0x51]) & ~(0xFF << 3) | team << 3);
 +        r.b[0x50] = uint8_t(w >> 8), r.b[0x51] = uint8_t(w);
 +        uint32_t id = r.Id();
-+        // Ids 4001..4056 are Success mode's special characters (0x806C11EC): their own face and
-+        // pieces, loaded only by Success, so outside it they crash or hang the match. Another id
-+        // makes them ordinary players (same name, stats and team). Their face is an ordinary
-+        // entry of the face table, so it goes into the record's face field (bit 0x2A4, 8 bits),
-+        // which an ordinary player's model reads (0x80586368); the pieces stay Success's.
-+        if (const uint8_t face = SpecialFace(id)) {
++        // Ids 4001..4056 are Success mode's special characters (0x806C11EC). Those with a descriptor
++        // (4002..4016, SpecialFace) keep their id: their head and pieces come from PWM_success.pack
++        // (0xC19), which the match then preloads (MLB_ModelPreload_806EFD34). A second copy (Marvin
++        // and Sittch are on both Apples teams; one record per id) and the rest (4001, 4017..4056)
++        // take another id and play as ordinary players, with the character's face in the record's
++        // face field (0x8082AF38: word +0x54 >> 20), which an ordinary player's model reads.
++        const uint8_t face = SpecialFace(id);
++        const bool special = face && !fresh && !used[id - kFirstId];
++        if (face && !special) {
 +            const uint16_t f = uint16_t((r.b[0x54] << 8 | r.b[0x55]) & ~(0xFF << 4) | face << 4);
 +            r.b[0x54] = uint8_t(f >> 8), r.b[0x55] = uint8_t(f);
-+            std::fprintf(stderr, "[success-teams] player %u: face %u%c", id, face, 10);
 +        }
-+        if (fresh || used[id - kFirstId] || id <= kSpecialLast) {
++        if (!special && (fresh || used[id - kFirstId] || id <= kSpecialLast)) {
++            const uint32_t own = id;
 +            while (used[nextId - kFirstId]) ++nextId;
 +            id = nextId++;
 +            r.b[0] = uint8_t(id >> 8), r.b[1] = uint8_t(id);
++            if (face && !fresh) g_copyOf[id - kFirstId] = uint16_t(own);
 +        }
 +        used[id - kFirstId] = true;
 +        std::memcpy(g_players.data() + (id - kFirstId) * kRecord, r.b.data(), kRecord);
@@ -404,10 +400,15 @@ new file mode 100644
 +    return 0;
 +}
 +
-+bool InExhibition() {
++// Exhibition (mode 0), Season (1: its Team Entry swaps teams into the league from a grid of the
++// Arrange teams) and League (2) pick teams from the team select grid.
++bool InTeamMode() {
 +    const uint32_t block = Memory::Read32(kGameBlock);
-+    return block != 0 && Memory::Read8(block + 13) == 0;
++    const uint8_t mode = block != 0 ? Memory::Read8(block + 13) : 0xFF;
++    return mode <= 2;
 +}
++// A match or model load in those modes (a League continued from its save never builds a grid).
++bool Active() { return g_arena && InTeamMode(); }
 +
 +// Copies the tables into guest memory and points the game's readers at them.
 +bool Install() {
@@ -430,15 +431,14 @@ new file mode 100644
 +}
 +
 +bool IsSuccessTeam(uint32_t team) { return team >= kFirstTeam && team < kFirstTeam + kTeams; }
++constexpr uint32_t kReplacedField = 0x30;  // Season record: the MLB team (1..30) a Success team replaced
++uint32_t BlockAddress(uint32_t team) { return g_arena ? g_arena + kBlocks + (team - kFirstTeam) * kBlockBytes : 0; }
 +
-+// A list place that shows a Success team: one of the last ten, on the Success page or while its
-+// Arrange slot is empty.
-+bool SuccessPlace(int32_t place) {
-+    if (place < int32_t(kListFirst) || place >= int32_t(kListFirst + kTeams)) return false;
-+    if (g_successPage) return true;
-+    const uint32_t block = Memory::Read32(kGameBlock);
-+    const uint32_t slot = uint32_t(place) - kArrangePlace;
-+    return block != 0 && Memory::Read8(block + kArrangeSlots + slot * kArrangeSlotBytes) == 0;
++// The list's original count for an Exhibition list type, or 0 for any other list.
++uint32_t ListCount(uint32_t type) {
++    for (size_t i = 0; i < kListTypes.size(); ++i)
++        if (kListTypes[i] == type) return kListCounts[i];
++    return 0;
 +}
 +
 +void Call(CpuContext* ctx, uint32_t target, void (*invoke)(CpuContext*)) {
@@ -456,30 +456,22 @@ new file mode 100644
 +    ctx->lr = lr;
 +    return ctx->gpr[3];
 +}
-+uint32_t VRun(CpuContext* ctx, uint32_t object, uint32_t offset, uint32_t b) {
-+    return Run(ctx, Memory::Read32(Memory::Read32(object) + offset), object, b);
-+}
-+
-+// Redraws the last ten cells of a team select grid (vtable 0x80D9D388; one cell per place at +0x4D0)
-+// for the page shown, as 0x807B933C fills them: an Arrange cell takes its slot (cell +0x40, the
-+// slot from 0x8059E108) and then its team (cell +0x44); any other team only the team.
-+constexpr uint32_t kGridVtable = 0x80D9D388u, kGridList = 0x38, kGridCells = 0x4D0;
-+void ShowPage(CpuContext* ctx, uint32_t grid) {
-+    if (!grid || !Memory::Contains(grid, kGridCells + 64 * 4) || Memory::Read32(grid) != kGridVtable ||
-+        Memory::Read32(grid + kGridList) != kListType)
-+        return;
-+    for (uint32_t place = kListFirst; place < kListFirst + kTeams; ++place) {
-+        const uint32_t cell = Memory::Read32(grid + kGridCells + place * 4);
-+        if (!cell || !Memory::Contains(cell, 0x100)) continue;
-+        const uint32_t team = Run(ctx, 0x807BA280u, kListType, place);  // our override: the page's team
-+        if (!IsSuccessTeam(team)) VRun(ctx, cell, 0x40, Run(ctx, 0x8059E108u, team));
-+        VRun(ctx, cell, 0x44, team);
-+    }
-+}
 +
 +}  // namespace success_teams
 +
 +namespace success_teams {
++// The team select grid's immediate overrides (config/wiicompiled/rl8e54.yml): with the option its
++// cell array moves to +0xD10 of an object kCellsCap places larger; without it, the original values.
++bool GridImmediate(uint32_t address, int32_t original, int32_t& value) {
++    if (address < kGridAlloc || address > 0x807BB600u) return false;
++    value = original;
++    if (!g_arena) return true;
++    if (address == kGridAlloc) value = int32_t(kNewCells + kCellsCap * 4);
++    else if (address == kGridPlacesCompare) value = int32_t(kCellsCap);
++    else if (original == int32_t(kOldCells)) value = int32_t(kNewCells);
++    return true;
++}
++
 +// game_heaps.cpp: our tables live above the MEM2 heap (when the option is on).
 +uint32_t ReserveGuestMemory(uint32_t low, uint32_t high) {
 +    g_arena = 0;
@@ -497,12 +489,16 @@ new file mode 100644
 +}
 +}  // namespace success_teams
 +
-+// 0x807B8D5C: the team select grid's constructor. In Exhibition the tables go in before it reads its
-+// list (list type 3 then shows the Success teams); anywhere else the list stays the original.
++// 0x807B8D5C (grid, list type, ...): the team select grid's constructor; it reads its list's count
++// (0x80D9D2E8[type]) and makes a cell per place. In Exhibition the tables go in first and the count
++// covers the ten Success teams for the call; anywhere else the list stays the original.
 +extern "C" void MLB_TeamGrid_807B8D5C(CpuContext* ctx) {
 +    using namespace success_teams;
++    const uint32_t grid = ctx->gpr[3];
 +    if (g_arena) {
-+        g_listOn = InExhibition() && Install();
++        g_listOn = InTeamMode() && Install();
++        std::fprintf(stderr, "[success-teams] grid: list %u, mode %u%c", ctx->gpr[4],
++                     Memory::Read32(kGameBlock) ? Memory::Read8(Memory::Read32(kGameBlock) + 13) : 0xFFu, 10);
 +        // The VS panel's team name: the team select loads env_teamnameNN for each team from the table
 +        // 0x80D38360[team - 1] (only the team select reads it; 0 for the Success ids) and its name
 +        // widget (0x807B51F8) already draws Success ids from that pack. The packs per Success team are
@@ -511,17 +507,26 @@ new file mode 100644
 +            const uint32_t team = kFirstTeam + i;
 +            Memory::Write32(0x80D38360u + (team - 1) * 4, g_listOn ? Memory::Read32(0x80CF44E0u + (team - 0x40) * 4) : 0);
 +        }
++        for (size_t i = 0; i < kListTypes.size(); ++i)
++            Memory::Write32(kCountTable + kListTypes[i] * 4, kListCounts[i] + (g_listOn ? kTeams : 0));
 +    }
++    // The constructor clears the array with 32 unrolled stores per pass (+0x4D0..+0x54C); only the
++    // +0x4D0 ones follow the moved array, so it is cleared here (the allocation is not zeroed and the
++    // destructor deletes every non-null place up to kCellsCap).
++    if (g_arena && Memory::Contains(grid + kNewCells, kCellsCap * 4))
++        std::memset(Memory::GetPointer(grid + kNewCells, kCellsCap * 4), 0, kCellsCap * 4);
 +    func_807B8D5C(ctx);
++    if (!g_arena) return;
++    for (size_t i = 0; i < kListTypes.size(); ++i) Memory::Write32(kCountTable + kListTypes[i] * 4, kListCounts[i]);
 +}
 +REGISTER_NATIVE_FUNCTION_AS(0x807B8D5C, MLB_TeamGrid_807B8D5C, "MLB_TeamGrid_807B8D5C");
 +
 +// 0x807BA280 (list type, index): the team id at that place of the list.
 +extern "C" void MLB_TeamListId_807BA280(CpuContext* ctx) {
 +    using namespace success_teams;
-+    const int32_t place = int32_t(ctx->gpr[4]);
-+    if (g_listOn && ctx->gpr[3] == kListType && SuccessPlace(place)) {
-+        ctx->gpr[3] = kOrder[place - kListFirst];
++    const uint32_t count = g_listOn ? ListCount(ctx->gpr[3]) : 0, place = ctx->gpr[4];
++    if (count && place >= count && place < count + kTeams) {
++        ctx->gpr[3] = kOrder[place - count];
 +        return;
 +    }
 +    func_807BA280(ctx);
@@ -531,12 +536,10 @@ new file mode 100644
 +// 0x807BA47C (list type, team id): its place in the list.
 +extern "C" void MLB_TeamListIndex_807BA47C(CpuContext* ctx) {
 +    using namespace success_teams;
-+    if (g_listOn && ctx->gpr[3] == kListType && IsSuccessTeam(ctx->gpr[4])) {
-+        const int32_t place = int32_t(kListFirst + TeamIndex(uint8_t(ctx->gpr[4])));
-+        if (SuccessPlace(place)) {
-+            ctx->gpr[3] = uint32_t(place);
-+            return;
-+        }
++    const uint32_t count = g_listOn ? ListCount(ctx->gpr[3]) : 0;
++    if (count && IsSuccessTeam(ctx->gpr[4])) {
++        ctx->gpr[3] = count + TeamIndex(uint8_t(ctx->gpr[4]));
++        return;
 +    }
 +    func_807BA47C(ctx);
 +}
@@ -547,7 +550,7 @@ new file mode 100644
 +    using namespace success_teams;
 +    const CpuContext input = *ctx;
 +    func_8067275C(ctx);
-+    if (!g_listOn) return;
++    if (!Active()) return;
 +    const CpuContext result = *ctx;
 +    for (uint32_t side = 0; side < 2; ++side) {
 +        *ctx = input;
@@ -562,45 +565,6 @@ new file mode 100644
 +    *ctx = result;
 +}
 +REGISTER_NATIVE_FUNCTION_AS(0x8067275C, MLB_MatchTeams_8067275C, "MLB_MatchTeams_8067275C");
-+
-+// 0x80CD7A78 (screen): the Exhibition team select's input (A, B, the pad, Z random, ...; L unused).
-+// L turns the last ten places between the Arrange page (Success teams only in empty slots) and the
-+// Success page; the grids are [screen + 0x36B0] and [screen + 0x36B4]. Then the side choosing gets
-+// what a cursor move gives it (0x80CD7FDC..0x80CD8074): the team under its cursor at
-+// [screen + 0x2954 + side * 4], the VS panel (0x80CD9F68, 0x80CDB0C8, 0x80CDB338).
-+extern "C" void MLB_TeamSelectInput_80CD7A78(CpuContext* ctx) {
-+    using namespace success_teams;
-+    if (g_listOn) {
-+        const CpuContext input = *ctx;
-+        const uint32_t screen = input.gpr[3];
-+        if (Run(ctx, 0x805EF5F4u, 0) || Run(ctx, 0x805EF5F4u, 1)) {
-+            g_successPage = !g_successPage;
-+            for (uint32_t i = 0; i < 2; ++i) ShowPage(ctx, Memory::Read32(screen + 0x36B0 + i * 4));
-+            Run(ctx, 0x80020254u, Run(ctx, 0x80010F8Cu), 0x1004);
-+            // One player: a grid per side, cursor 0; two players: one grid, a cursor per side.
-+            const uint32_t side = Memory::Read32(screen + 0x2964) & 1;
-+            const bool onePlayer = Memory::Read8(Memory::Read32(kGameBlock) + 0xE) == 1;
-+            const uint32_t grid = Memory::Read32(screen + 0x36B0 + (onePlayer ? side * 4 : 0));
-+            const uint32_t team = grid ? Run(ctx, 0x807B9FE8u, grid, onePlayer ? 0 : side) : 0;
-+            const uint32_t current = screen + 0x2954 + side * 4;
-+            if (grid && team != Memory::Read32(current)) {
-+                const uint32_t uniform = Memory::Read32(screen + 0x296C);
-+                Memory::Write32(screen + 0x295C + side * 4, side == 0 ? uniform == 0 : uniform != 0);
-+                Memory::Write32(current, team);
-+                ctx->gpr[3] = screen, ctx->gpr[4] = side, ctx->gpr[5] = team;
-+                ctx->gpr[6] = Memory::Read32(screen + 0x295C + side * 4) & 0xFFFF, ctx->gpr[7] = uniform & 0xFFFF;
-+                ctx->gpr[8] = 0;
-+                Call(ctx, 0x80CD9F68u, InvokeDirectCpu<0x80CD9F68u>);
-+                ctx->gpr[3] = screen, ctx->gpr[4] = side, ctx->gpr[5] = team;
-+                Call(ctx, 0x80CDB0C8u, InvokeDirectCpu<0x80CDB0C8u>);
-+                Run(ctx, 0x80CDB338u, screen);
-+            }
-+        }
-+        *ctx = input;
-+    }
-+    func_80CD7A78(ctx);
-+}
-+REGISTER_NATIVE_FUNCTION_AS(0x80CD7A78, MLB_TeamSelectInput_80CD7A78, "MLB_TeamSelectInput_80CD7A78");
 +
 +// 0x80CD9F68 (screen, side, team, variant, uniform, ...): the team select's VS panel for a side. For a
 +// team that is not Arrange or Mii, its mascot takes the uniform 0x806F0670(team - 1, variant), the MLB
@@ -621,3 +585,409 @@ new file mode 100644
 +    *ctx = result;
 +}
 +REGISTER_NATIVE_FUNCTION_AS(0x80CD9F68, MLB_TeamSelectPanel_80CD9F68, "MLB_TeamSelectPanel_80CD9F68");
++
++// 0x806EFD34 (models, kind): preloads a zero-terminated list of model packs (0x80CFDEC0 + an offset
++// per kind; 0x80658970 keeps the list's address). Exhibition's match (0x80877BAC) asks for kind 1:
++// 0x80CFDEF0 = PWM_mdl_main_Common, Middle, Parts, Up, Long, light_desc, arrange_uniform,
++// arrange_color, 0, and one spare 0 before kind 2's list. Success's kind 0 adds PWM_mdl_main_Extra,
++// PWM_success.pack (0xC19: the special characters' heads and pieces) and PWM_mylife (~930 KB).
++// With a Success team in the coming match (0x805F0FA0(side)) kind 1's list gets PWM_success.pack
++// in its terminator, the spare 0 ending it; otherwise the terminator goes back.
++extern "C" void func_806EFD34(CpuContext*);
++extern "C" void MLB_ModelPreload_806EFD34(CpuContext* ctx) {
++    using namespace success_teams;
++    constexpr uint32_t kLists = 0x80CFDEC0u, kSuccessPack = 0xC19;
++    constexpr std::array<uint32_t, 8> kListOffsets = {0, 0x30, 0x58, 0x80, 0xA0, 0xC0, 0xE8, 0x118};
++    const uint32_t models = ctx->gpr[3], kind = ctx->gpr[4];
++    bool success = false;
++    if (Active()) {
++        const CpuContext input = *ctx;
++        for (uint32_t side = 0; side < 2 && !success; ++side) {
++            const uint32_t at = Run(ctx, 0x805F0FA0u, side);
++            success = at && IsSuccessTeam(Memory::Read8(at));
++        }
++        *ctx = input;
++    }
++    // Season mode (its menus and talks draw players, kind 4) with a Success team in the league.
++    const uint32_t block = Memory::Read32(kGameBlock);
++    if (!success && g_arena && block && Memory::Read8(block + 13) == 1)
++        for (uint32_t i = 0; i < kTeams && !success; ++i) success = Memory::Read8(BlockAddress(kFirstTeam + i)) == 1;
++    func_806EFD34(ctx);
++    if (!success || kind >= kListOffsets.size()) return;
++    // The game queued the kind's list (0x80658970(models + 0x10 + kind * 4, list); the list stays the
++    // queue's source). A copy in our arena with PWM_success.pack added (0xC19: the special
++    // characters' heads and pieces) is queued in its place, unless the list has it (kinds 0, 2).
++    const uint32_t list = kLists + kListOffsets[kind], copy = g_arena + kArenaBytes - 0x80;
++    uint32_t n = 0;
++    bool has = false;
++    for (; n < 24 && Memory::Read32(list + n * 4); ++n) has |= Memory::Read32(list + n * 4) == kSuccessPack;
++    if (has) return;
++    for (uint32_t i = 0; i < n; ++i) Memory::Write32(copy + i * 4, Memory::Read32(list + i * 4));
++    Memory::Write32(copy + n * 4, kSuccessPack);
++    Memory::Write32(copy + n * 4 + 4, 0);
++    const CpuContext result = *ctx;
++    Run(ctx, 0x80658970u, models + 0x10 + kind * 4, copy);
++    *ctx = result;
++    std::fprintf(stderr, "[success-teams] models kind %u: with PWM_success.pack%c", kind, 10);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x806EFD34, MLB_ModelPreload_806EFD34, "MLB_ModelPreload_806EFD34");
++
++// 0x806C11EC (record): a Success special character's index (0..14 with a descriptor; 0x806BFE98 and
++// 0x806DCE34 take its head, face and pieces from it), by the record's id (0x805C64F8). A second
++// copy of one (another id, MLB_ModelPreload loads PWM_success.pack) answers as the character.
++extern "C" void func_806C11EC(CpuContext*);
++extern "C" void MLB_SpecialIndex_806C11EC(CpuContext* ctx) {
++    using namespace success_teams;
++    const uint32_t record = ctx->gpr[3];
++    func_806C11EC(ctx);
++    if (!Active() || int32_t(ctx->gpr[3]) != -1) return;
++    const CpuContext result = *ctx;
++    const uint32_t id = Run(ctx, 0x805C64F8u, record) & 0xFFFF;
++    *ctx = result;
++    if (id >= kFirstId && id < kFirstId + kIds && g_copyOf[id - kFirstId])
++        ctx->gpr[3] = uint32_t(SpecialIndex(g_copyOf[id - kFirstId]));
++}
++REGISTER_NATIVE_FUNCTION_AS(0x806C11EC, MLB_SpecialIndex_806C11EC, "MLB_SpecialIndex_806C11EC");
++
++// --- Season mode: a Success team swapped into the league in Team Entry ---
++// 0x80C05ED0 (this, slot, team, league, division) writes each team of a new season: Arrange ids
++// 0x21..0x40 go the Arrange way (0x80BB1404: the slot's Arrange flag, name and record, then the import
++// list obj + 0x14; 0x80BB152C later pairs each with an MLB team that left and 0x80BB1764 copies the
++// slot block's players over that team's roster), MLB ids keep their roster (0x80BB14A4), anything
++// else gets code 0x92. A Success team goes the Arrange way with a slot block built for it.
++namespace success_teams {
++// The team's slot block (see kBlocks), as an Arrange slot keeps it: +0 in use, +2 the team code the
++// import gives the slot, +0x7C up to 40 players unpacked by the game (0x8082A02C(dest, packed
++// record); empty = name 0xFFFF), the lineups and the team record. 0 if there is no room.
++uint32_t BuildBlock(CpuContext* ctx, uint32_t team) {
++    const uint32_t block = BlockAddress(team);
++    if (!block || !Memory::Contains(block, kBlockBytes)) return 0;
++    std::memset(Memory::GetPointer(block, kBlockBytes), 0, kBlockBytes);
++    Memory::Write8(block + 0, 1);
++    Memory::Write8(block + 2, uint8_t(team));
++    const uint32_t players = g_arena, rosters = g_arena + kPlayersBytes;
++    const uint32_t entries = rosters + (team - kFirstTeam) * kRosterEntries * 8;
++    uint32_t n = 0;
++    for (; n < kRosterEntries; ++n) {
++        const uint32_t id = Memory::Read16(entries + n * 8);
++        if (id < kFirstId || id >= kFirstId + kIds) break;
++        const uint32_t unpacked = block + 0x7C + n * kUnpacked;
++        Run(ctx, 0x8082A02Cu, unpacked, players + (id - kFirstId) * kRecord);
++        // Roster status, low 2 bits of +0x55 (0x8082DBC8 puts it in bits 16..17 of the season's roster
++        // entry): 1 = MLB, as the disc's MLB roster entries (byte 2 = 0x40). 0 put them all in AAA.
++        Memory::Write8(unpacked + 0x55, uint8_t((Memory::Read8(unpacked + 0x55) & ~3) | 1));
++    }
++    if (n < kRosterEntries) Memory::Write16(block + 0x7C + n * kUnpacked, 0xFFFF);
++    // +0x241C / +0x2444: the players that start in AAA (an Arrange slot seen in memory lists 5);
++    // none here, the 25 are the MLB roster.
++    // Lineups as an Arrange slot keeps them: +3 without the DH and +0x1E with it, 9 entries of
++    // {player index, position, 0} (P 1 .. RF 9, DH 10). From our saved lineup (ids, position << 4).
++    const auto indexOf = [&](uint32_t id) -> int {
++        for (uint32_t i = 0; i < n; ++i)
++            if (Memory::Read16(entries + i * 8) == id) return int(i);
++        return -1;
++    };
++    const auto mainPosition = [&](uint32_t id) { return Memory::Read32(players + (id - kFirstId) * kRecord + 0x5C) >> 6 & 15; };
++    int pitcher = 0;
++    for (uint32_t i = 0; i < n; ++i)
++        if (mainPosition(Memory::Read16(entries + i * 8)) == 1) {
++            pitcher = int(i);
++            break;
++        }
++    const uint32_t lineup = g_arena + kPlayersBytes + kRostersBytes + (team - kFirstTeam) * kLineupBytes;
++    for (uint32_t set = 0; set < 2; ++set) {
++        const uint32_t to = block + (set ? 0x1E : 3);
++        for (uint32_t k = 0; k < 9; ++k) {
++            const uint32_t e = lineup + (set ? 9 + k : k) * 4;
++            int idx = indexOf(Memory::Read16(e));
++            uint8_t pos = uint8_t(Memory::Read8(e + 2) >> 4);
++            if (idx < 0 && set == 0) idx = pitcher, pos = 1;  // the no-DH lineup's 9th: the pitcher
++            if (idx < 0) {  // the DH lineup's DH missing: the first fielder not in that lineup
++                for (uint32_t i = 0; i < n && idx < 0; ++i) {
++                    const uint32_t id = Memory::Read16(entries + i * 8);
++                    if (mainPosition(id) == 1) continue;
++                    bool in = false;
++                    for (uint32_t j = 0; j < 9; ++j) in |= Memory::Read16(lineup + (9 + j) * 4) == id;
++                    if (!in) idx = int(i);
++                }
++                pos = 10;
++            }
++            Memory::Write8(to + k * 3, uint8_t(idx < 0 ? 0 : idx));
++            Memory::Write8(to + k * 3 + 1, pos);
++        }
++    }
++    // The team record (+0x42, 0x37 bytes), as an unedited Arrange copy of a team (+0x1B = 0): its
++    // name (+0, up to 10 characters in the game's font: ASCII + 0x9B for letters, 0 space, 4 period),
++    // which the Season header shows (MLB_SeasonHeaderName_80B312F0), base team +0x1A = the Success id
++    // (logo, uniform; MLB_SeasonArrangeStadium_80BA6768 turns it into a stadium), and the values an
++    // unedited slot has elsewhere.
++    static constexpr std::array<const char*, kTeams> kShortNames = {
++        "Golden", "Gigantes", "Strawberry", "Monkeys", "Sharks", "Apples", "Burgers", "Mach Socks", "Aegis", "Jokers"};
++    const uint32_t record = block + 0x42;
++    const char* name = kShortNames[team - kFirstTeam];
++    for (uint32_t i = 0; name[i] && i < 10; ++i)
++        Memory::Write16(record + i * 2, name[i] == ' ' ? 0 : name[i] == '.' ? 4 : uint16_t(uint8_t(name[i]) + 0x9B));
++    Memory::Write8(record + 0x16, 4);
++    Memory::Write8(record + 0x1A, uint8_t(team));
++    Memory::Write8(record + 0x1C, 0x15);
++    Memory::Write8(record + 0x1F, 4);
++    for (uint32_t i = 0x22; i <= 0x26; ++i) Memory::Write8(record + i, 0x15);
++    Memory::Write8(record + 0x29, 4);
++    for (uint32_t i = 0x2C; i <= 0x2F; ++i) Memory::Write8(record + i, 0x15);
++    return block;
++}
++}  // namespace success_teams
++
++// 0x8059E108 (team): an Arrange team's slot block (0 for other ids); Success teams answer with theirs
++// once built (Season mode's import, MLB_SeasonWriteTeam_80C05ED0).
++extern "C" void func_8059E108(CpuContext*);
++extern "C" void MLB_ArrangeSlot_8059E108(CpuContext* ctx) {
++    using namespace success_teams;
++    const uint32_t team = ctx->gpr[3];
++    if (g_arena && IsSuccessTeam(team) && Memory::Read8(BlockAddress(team)) == 1) {
++        ctx->gpr[3] = BlockAddress(team);
++        return;
++    }
++    func_8059E108(ctx);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x8059E108, MLB_ArrangeSlot_8059E108, "MLB_ArrangeSlot_8059E108");
++
++extern "C" void func_80C05ED0(CpuContext*);
++extern "C" void MLB_SeasonWriteTeam_80C05ED0(CpuContext* ctx) {
++    using namespace success_teams;
++    // Test hook: MLBPP_SUCCESS_SEASON="0x48:26" writes MLB team 26 as Success team 0x48 when a season
++    // is set up, the same path a Team Entry swap takes (no menu driving needed in probes).
++    static const std::pair<uint32_t, uint32_t> forced = [] {
++        std::pair<uint32_t, uint32_t> f{0, 0};
++        if (const char* env = std::getenv("MLBPP_SUCCESS_SEASON")) {
++            char* end = nullptr;
++            f.first = uint32_t(std::strtoul(env, &end, 0));
++            if (end && *end == ':') f.second = uint32_t(std::strtoul(end + 1, nullptr, 0));
++        }
++        return f;
++    }();
++    if (g_arena && forced.second && ctx->gpr[5] == forced.second && IsSuccessTeam(forced.first)) ctx->gpr[5] = forced.first;
++    const uint32_t self = ctx->gpr[3], slot = ctx->gpr[4], team = ctx->gpr[5], league = ctx->gpr[6], division = ctx->gpr[7];
++    if (!g_arena || !IsSuccessTeam(team) || !Install()) {
++        func_80C05ED0(ctx);
++        return;
++    }
++    // As an Arrange team: the slot block below, the team code in the league, and the slot in the
++    // import object's Arrange list (obj + 0x14, 0x80BB14D0). 0x80BB152C later pairs it with an MLB
++    // team that left the league and 0x80BB1764 copies the block's players over that team's roster.
++    const uint32_t lr = ctx->lr;
++    const uint32_t block = BuildBlock(ctx, team);
++    const uint32_t obj = Run(ctx, 0x80BB13A8u);
++    const uint32_t target = Run(ctx, 0x80BA0D40u);
++    ctx->gpr[3] = target, ctx->gpr[4] = slot, ctx->gpr[5] = team, ctx->gpr[6] = league, ctx->gpr[7] = division;
++    ctx->lr = 0x80BA0794u;
++    InvokeIndirectCpu(0x80BA0794u, ctx);
++    if (block) {
++        // 0x80BB1404's steps for an Arrange team: the slot's Arrange flag, its 8 bytes from +0x39 and
++        // its team record, then the import list (0x80BB1500 for the expansion slots 30/31).
++        Run(ctx, 0x80BA6510u, slot, 1);
++        Run(ctx, 0x80B2D08Cu, slot, block + 0x39);
++        Run(ctx, 0x80BA6630u, slot, block + 0x42);
++        Run(ctx, slot == 30 || slot == 31 ? 0x80BB1500u : 0x80BB14D0u, obj, slot);
++    }
++    Memory::Write32(self + 4, Memory::Read32(self + 4) + 1);
++    ctx->lr = lr;
++    std::fprintf(stderr, "[success-teams] season: slot %u team 0x%02X (league %u, division %u), block 0x%08x%c", slot, team,
++                 league, division, block, 10);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80C05ED0, MLB_SeasonWriteTeam_80C05ED0, "MLB_SeasonWriteTeam_80C05ED0");
++
++
++extern "C" void func_80BB1764(CpuContext*);
++extern "C" void MLB_SeasonImportTeam_80BB1764(CpuContext* ctx) {
++    using namespace success_teams;
++    // (obj, team that left, slot): the slot takes the code in its block's +2 (an Arrange team's base
++    // team). A Success team takes its own id: its name, logo and uniform follow the code.
++    const CpuContext input = *ctx;
++    const uint32_t team = g_arena ? Run(ctx, 0x80BA1970u, input.gpr[5]) & 0xFF : 0;
++    *ctx = input;
++    if (IsSuccessTeam(team) && Memory::Read8(BlockAddress(team)) == 1) Memory::Write8(BlockAddress(team) + 2, uint8_t(team));
++    func_80BB1764(ctx);
++    // The MLB team the Success team replaced, kept in its Season record at +0x30 (the first logo
++    // letter, unused while +0x1B has no flags; saved with the season): its home stadium is used.
++    if (IsSuccessTeam(team)) {
++        const CpuContext keep = *ctx;
++        const uint32_t record = Run(ctx, 0x80BA6684u, input.gpr[5]);
++        if (record) Memory::Write8(record + kReplacedField, uint8_t(input.gpr[4]));
++        *ctx = keep;
++    }
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80BB1764, MLB_SeasonImportTeam_80BB1764, "MLB_SeasonImportTeam_80BB1764");
++
++namespace success_teams {
++// A Success team's name picture (env_teamname41..50, resources 0x80CF44E0[team - 0x40]): Season only
++// loads the MLB teams' packs, so ask the game's loader for it (0x8064ED54() manager,
++// 0x8064FEE8(manager, resource) loaded?, 0x8064FEC0(manager, resource) load), as Exhibition does.
++void RequestNamePack(CpuContext* ctx, uint32_t team) {
++    const CpuContext saved = *ctx;
++    const uint32_t resource = Memory::Read32(0x80CF44E0u + (team - 0x40) * 4);
++    const uint32_t manager = Run(ctx, 0x8064ED54u);
++    if (resource && manager && !Run(ctx, 0x8064FEE8u, manager, resource)) {
++        Run(ctx, 0x8064FEC0u, manager, resource);
++        std::fprintf(stderr, "[success-teams] season: name pack 0x%X for team 0x%02X%c", resource, team, 10);
++    }
++    *ctx = saved;
++}
++}  // namespace success_teams
++
++// 0x80AE5144 (slot, flags, kind): the team whose logo or name a Season slot shows: for an Arrange slot
++// with an unedited record (0x805BFB64 == 0) its code's team (0x80BA1970), a Success team's own id
++// (MLB_SeasonImportTeam_80BB1764); a slot still on an MLB code (a season made before) shows the
++// Success team kept in the record's base team (+0x1A). Asks for that team's name pack.
++extern "C" void func_80AE5144(CpuContext*);
++extern "C" void MLB_SeasonLogoTeam_80AE5144(CpuContext* ctx) {
++    using namespace success_teams;
++    const CpuContext input = *ctx;
++    uint32_t success = 0;
++    if (g_arena && input.gpr[3] < 32 && Run(ctx, 0x80BA6554u, input.gpr[3])) {
++        const uint32_t record = Run(ctx, 0x80BA6684u, input.gpr[3]);
++        if (record && Memory::Read8(record + 0x1B) == 0 && IsSuccessTeam(Memory::Read8(record + 0x1A))) success = Memory::Read8(record + 0x1A);
++    }
++    *ctx = input;
++    func_80AE5144(ctx);
++    const uint32_t team = ctx->gpr[3];
++    if (success && ((team >= 1 && team <= 30) || (team >= 0x5D && team <= 0x7A))) ctx->gpr[3] = success;
++    if (IsSuccessTeam(ctx->gpr[3])) RequestNamePack(ctx, ctx->gpr[3]);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80AE5144, MLB_SeasonLogoTeam_80AE5144, "MLB_SeasonLogoTeam_80AE5144");
++
++// 0x80B312F0 (header, team, ?, record): the Season header's team name. MLB teams take a picture,
++// Arrange and expansion teams (0x21..0x42) a text widget with their record's name; Success ids have
++// no branch (blank). They take the Arrange one with their record (its name written by BuildBlock).
++extern "C" void func_80B312F0(CpuContext*);
++extern "C" void MLB_SeasonHeaderName_80B312F0(CpuContext* ctx) {
++    using namespace success_teams;
++    if (g_arena && IsSuccessTeam(ctx->gpr[4]) && ctx->gpr[6]) ctx->gpr[4] = 0x21;
++    func_80B312F0(ctx);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80B312F0, MLB_SeasonHeaderName_80B312F0, "MLB_SeasonHeaderName_80B312F0");
++
++// 0x80BA6768 (slot): an Arrange slot's home stadium in Season, its record's +0x1A (the base team;
++// MLB team numbers are stadium numbers). A Success team's record keeps its Success id there (its
++// logo and uniform), so it answers the MLB team it replaced (kReplacedField): its stadium. Without
++// this a home game loaded stadium 0 and crashed (0x80C77424, factory table 0x80E9ED98).
++extern "C" void func_80BA6768(CpuContext*);
++extern "C" void MLB_SeasonArrangeStadium_80BA6768(CpuContext* ctx) {
++    using namespace success_teams;
++    const CpuContext input = *ctx;
++    func_80BA6768(ctx);
++    if (!g_arena || !IsSuccessTeam(ctx->gpr[3] & 0xFF)) return;
++    const CpuContext result = *ctx;
++    const uint32_t record = Run(ctx, 0x80BA6684u, input.gpr[3]);
++    const uint32_t replaced = record ? Memory::Read8(record + kReplacedField) : 0;
++    *ctx = result;
++    ctx->gpr[3] = replaced >= 1 && replaced <= 30 ? replaced : 1;
++    std::fprintf(stderr, "[success-teams] season: slot %u (team 0x%02X) home stadium %u%c", input.gpr[3], result.gpr[3] & 0xFF, ctx->gpr[3], 10);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80BA6768, MLB_SeasonArrangeStadium_80BA6768, "MLB_SeasonArrangeStadium_80BA6768");
+diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
+--- a/runtime/src/launcher.cpp
++++ b/runtime/src/launcher.cpp
+@@ -1276,6 +1276,19 @@ Result Run(int argc, char** argv) {
+                            "initial."),
+                         YesNo(), RuntimeConfigFile::ArrangeCustomMarks(false) ? 1 : 0};
+     arrangeMarks.experimental = true;
++    Option successTeams{Tr("EQUIPOS DE SUCCESS EN EXHIBITION", "SUCCESS TEAMS IN EXHIBITION"),
++                        Tr("Añade a la lista de equipos de Exhibition los diez equipos del modo Success (Green "
++                           "Apples, Golden Apples y sus rivales) en una fila propia después de los 32 huecos de "
++                           "Arrange, sin quitar ninguno. Con sus jugadores del disco. El resto de cada roster son jugadores genéricos, como los que "
++                           "arma Success. Marvin, Sittch y los demás personajes salen con su aspecto de Success (el "
++                           "partido carga además PWM_success.pack).",
++                           "Adds Success mode's ten teams (Green Apples, Golden Apples and their rivals) to "
++                           "Exhibition's team list, in a row of their own after the 32 Arrange places, without taking "
++                           "any of them. With their players from the disc. The rest of each roster are generic players, like the ones Success makes. "
++                           "Marvin, Sittch and the other characters look as they do in Success (the match also loads "
++                           "PWM_success.pack)."),
++                        YesNo(), RuntimeConfigFile::SuccessTeams(false) ? 1 : 0};
++    successTeams.experimental = true;
+ 
+     const std::string savedLanguage = RuntimeConfigFile::UiLanguage("auto");
+     Option language{"IDIOMA / LANGUAGE",
+@@ -1451,7 +1464,7 @@ Result Run(int argc, char** argv) {
+         {"AUDIO", {volume, mute}},
+         {Tr("CONTROLES", "CONTROLS"), {wiimote}},
+         {Tr("INTERFAZ", "INTERFACE"), {launcherOption, language}},
+-        {Tr("MEJORAS", "ENHANCEMENTS"), {seasons, universalDh, modernLeagues, modernPostseason, arrangeMarks, twoWay}},
++        {Tr("MEJORAS", "ENHANCEMENTS"), {seasons, universalDh, modernLeagues, modernPostseason, arrangeMarks, twoWay, successTeams}},
+     };
+     tabs.push_back(std::move(modsTab));
+     tabs.push_back(std::move(toolsTab));
+@@ -1593,6 +1606,7 @@ Result Run(int argc, char** argv) {
+         if (label == universalDh.label) RuntimeConfigFile::SetUniversalDh(o.value != 0);
+         if (label == modernLeagues.label) RuntimeConfigFile::SetModernLeagues(o.value != 0);
+         if (label == modernPostseason.label) RuntimeConfigFile::SetModernPostseason(o.value != 0);
++        if (label == successTeams.label) RuntimeConfigFile::SetSuccessTeams(o.value != 0);
+         if (label == arrangeMarks.label) {
+             RuntimeConfigFile::SetArrangeCustomMarks(o.value != 0);
+             if (o.value != 0) {
+diff --git a/translator/src/Translator.Core/Lifting/PpcLifter.cs b/translator/src/Translator.Core/Lifting/PpcLifter.cs
+--- a/translator/src/Translator.Core/Lifting/PpcLifter.cs
++++ b/translator/src/Translator.Core/Lifting/PpcLifter.cs
+@@ -833,12 +833,22 @@ public sealed partial class PpcLifter
+             case "lwz" when operands.Count == 2:
+                 {
+                     var (offset, reg) = ParseDisplacement(operands[1]);
++                    if (immediateOverrides is not null && immediateOverrides.ContainsKey(ins.Address))
++                    {
++                        var ea = RuntimeDisplacement(ins, reg, offset, immediateOverrides, out var add);
++                        return new IrInstruction[] { add, new IrLoad(operands[0], new IrAddress(ea, 0), 4) };
++                    }
+                     return DFormLoad(operands[0], reg, offset, 4);
+                 }
+ 
+             case "stw" when operands.Count == 2:
+                 {
+                     var (offset, reg) = ParseDisplacement(operands[1]);
++                    if (immediateOverrides is not null && immediateOverrides.ContainsKey(ins.Address))
++                    {
++                        var ea = RuntimeDisplacement(ins, reg, offset, immediateOverrides, out var add);
++                        return new IrInstruction[] { add, new IrStore(new IrAddress(ea, 0), IrValue.Register(operands[0]), 4) };
++                    }
+                     return DFormStore(reg, offset, IrValue.Register(operands[0]), 4);
+                 }
+ 
+@@ -2714,6 +2724,18 @@ private static int SignExtend16(int value)
+         return temp;
+     }
+ 
++    // A listed lwz/stw takes its displacement from the runtime (expect = the original displacement):
++    // the address is rA + WiicompiledImmediate(address, d), so the original value keeps the behaviour.
++    private static string RuntimeDisplacement(PpcInstruction ins, string baseReg, int offset,
++        IReadOnlyDictionary<uint, long> overrides, out IrInstruction add)
++    {
++        if (baseReg == "r0" || baseReg == "0")
++            throw new InvalidOperationException($"displacement override with rA=0 @ 0x{ins.Address:X8}");
++        var ea = $"{baseReg}_disp_ea";
++        add = new IrBinary(ea, IrValue.Register(baseReg), OverridableImmediate(ins, offset, overrides), "add");
++        return ea;
++    }
++
+     private static IReadOnlyList<IrInstruction> DFormLoad(string dest, string baseReg, int offset, int size)
+     {
+         if (baseReg == "r0" || baseReg == "0")
+diff --git a/translator/tests/Translator.Tests/ImmediateOverrideTests.cs b/translator/tests/Translator.Tests/ImmediateOverrideTests.cs
+--- a/translator/tests/Translator.Tests/ImmediateOverrideTests.cs
++++ b/translator/tests/Translator.Tests/ImmediateOverrideTests.cs
+@@ -72,6 +72,17 @@ public sealed class ImmediateOverrideTests
+         Assert.Contains("|", code, StringComparison.Ordinal);
+     }
+ 
++    [Fact]
++    public void ListedLwzAndStwTakeTheirDisplacementFromTheRuntime()
++    {
++        var code = Translate(new Dictionary<uint, long> { [Entry] = 0x4D0, [Entry + 4] = 0x4D0 },
++            (Entry + 0x00, 0x806304D0), // lwz r3, 0x4d0(r3)
++            (Entry + 0x04, 0x908404D0), // stw r4, 0x4d0(r4)
++            (Entry + 0x08, 0x4E800020)); // blr
++        Assert.Contains("WiicompiledImmediate(0x80001000u, 1232)", code, StringComparison.Ordinal);
++        Assert.Contains("WiicompiledImmediate(0x80001004u, 1232)", code, StringComparison.Ordinal);
++    }
++
+     [Fact]
+     public void UnlistedCompareKeepsItsConstant()
+     {
