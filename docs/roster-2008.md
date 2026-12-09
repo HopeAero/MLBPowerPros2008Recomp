@@ -181,7 +181,39 @@ El año de nacimiento de PowerUp está calculado desde la edad (Crochet figura c
 
 **A mano:** `python tools/roster/powerup_to_2008.py <roster.dat> <game_data.pack original> <carpeta del mod>` genera el mod con `project/game_data.pack`. El resultado es byte a byte igual al del runtime y lee `roster_ids` del `mod.toml` que esté junto a la carpeta `roster`. `tools/projectbin.py extract` saca el `game_data.pack` original.
 
-La tabla de campos del runtime (`runtime/src/roster_fields.inc`, parche `wiicompiled-mods`) sale de `powerup_to_2008.py --emit-cpp`, y la de PowerUp+ (`PowerPros2008Fields.cs`) de `--emit-cs`. Las dos se generan desde `GSPlayer.cs` de PowerUp.
+La tabla de campos del runtime (`runtime/src/roster_fields.inc`, parche `wiicompiled-mods`) sale de `powerup_to_2008.py --emit-cpp`, y la de PowerUp+ (`PowerPros2008Fields.cs`) de `--emit-cs`. Las dos se generan desde `GSPlayer.cs` de PowerUp. `--emit-py` escribe `tools/roster/powerup_fields.py`, que el conversor usa cuando no hay un clon de PowerUp+ (por ejemplo, el de un jugador que solo descargó el repo).
+
+## En Dolphin
+
+El mismo roster se puede jugar en Dolphin, sin el recomp y sin modificar el ISO.
+- **Cómo funciona:**
+  - Dolphin no convierte el `.dat` como el recomp, así que el roster va ya convertido: un `game_data.pack` hecho sobre el del disco del jugador.
+  - Un parche Riivolution lo escribe dentro de `/project.bin`, en su sitio: offset `0x892B800` en RL8E54, con `resize="false"`. Ocupa lo mismo que el original.
+  - Se reparten solo 272 KB, no un `project.bin` de 406 MB, y no viaja nada del juego: cada jugador lo genera desde su propio disco.
+- **Desde PowerUp+:** *Export Roster → MLB Power Pros 2008 for Dolphin* descarga un zip con `riivolution\MLBPP2008-<nombre>.xml` y `MLBPP2008Roster\<nombre>\game_data.pack`.
+  - Se construye sobre el `game_data.pack` guardado al importar el `project.bin`.
+  - Se descomprime en la carpeta `Load\Riivolution` de Dolphin. Luego: clic derecho en el juego → *Start with Riivolution Patches* → activar el roster.
+  - Línea de comandos: `write-game-save --roster-id N --mlb2008-dolphin --out-dir <carpeta>`.
+  - Código: `PowerPros2008Dolphin.cs` (parche `powerupplus-2008`). La conversión es un port del `ConvertRoster` del runtime, con la tabla `Unnamed2008` que genera `--emit-cs`.
+- **Herramienta suelta (sin PowerUp+ ni recomp):** `python tools/roster/dolphin_roster.py <disco> <roster> [--out <carpeta>]`.
+  - `<disco>`: la imagen del juego en cualquier formato que lea Dolphin (`.iso`, `.rvz`, `.wbfs`, `.nkit.iso`), o su `project.bin` ya extraído.
+    - Para sacar el `project.bin` de una imagen usa DolphinTool, que viene con Dolphin (`DolphinTool extract -s project.bin -g`). Lo busca en los sitios habituales o se indica con `--dolphintool`.
+  - `<roster>`: el `.dat` de PowerUp / PowerUp+, el zip *MLB Power Pros 2008 Mod* de PowerUp+ o una carpeta de mod (`mod.toml` + `roster\*.dat`).
+  - Escribe en `<carpeta>`:
+    - el XML y el `game_data.pack`, con la misma estructura que el zip de PowerUp+;
+    - un `<nombre>.json`, un *game mod* de Dolphin que arranca tu imagen con el parche ya activado. Se abre con *File → Open* o aparece en la lista si `<carpeta>` está entre las carpetas de juegos.
+  - Solo necesita Python 3, sin paquetes extra. Usa `powerup_to_2008.py`, `powerup_fields.py` y `tools/projectbin.py`, que van en el repo.
+  - `--editor-flags` conserva el interruptor *Custom Player*, como en el recomp.
+  - Prueba: `python -I tools/roster/test_dolphin_roster.py`, sin datos del juego.
+- **Verificado (2026-12-06, Dolphin del usuario, ISO RL8E54):**
+  - La exportación de PowerUp+ y la herramienta dan el mismo `game_data.pack` byte a byte, y el mismo XML. Comprobado con el roster 2025 de PowerUp+ (88.388 bytes cambiados) y con un roster editado a mano (34 bytes), y también igual a `powerup_to_2008.py`.
+  - En el juego: el demo de presentación muestra a los White Sox con Benintendi y a los Rockies con T. Estrada, B. Doyle y Senzatela, todos del roster 2025.
+  - Con el `.json` de la herramienta, la RAM emulada (MEM1/MEM2) contiene los registros de jugador nuevos y ninguno de los originales.
+  - Las pruebas usaron un usuario de Dolphin aparte (`Dolphin.exe -u <carpeta> -b -e <json>`).
+  - El menú *Start with Riivolution Patches* con el zip en `Load\Riivolution` sigue la convención de Dolphin pero no se probó a mano; lo probado es el `.json`, que usa el mismo XML.
+- **Límites:**
+  - Las partidas de MLB Life o Temporada hechas en el recomp con funciones propias (postemporada de 12 equipos, `start_year`, two-way) no están pensadas para Dolphin.
+  - El roster editado dentro del juego (modo Edit) va en la partida de la NAND (`title/00010000/524c3845/data`), no en `game_data.pack`. Esa carpeta se copia aparte.
 
 ## Pendiente
 

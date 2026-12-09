@@ -1,29 +1,40 @@
 diff --git a/PowerUp/PowerUp.CommandLine/Commands/GameSave/WriteGameSaveCommand.cs b/PowerUp/PowerUp.CommandLine/Commands/GameSave/WriteGameSaveCommand.cs
-index 4b2cce8..c5a5ea4 100644
+index 4b2cce8..67efddc 100644
 --- a/PowerUp/PowerUp.CommandLine/Commands/GameSave/WriteGameSaveCommand.cs
 +++ b/PowerUp/PowerUp.CommandLine/Commands/GameSave/WriteGameSaveCommand.cs
-@@ -23,6 +23,7 @@ namespace PowerUp.CommandLine.Commands.Rosters
+@@ -23,6 +23,8 @@ namespace PowerUp.CommandLine.Commands.Rosters
          new Option<string?>("--in-file", "File to use as the source for the game save"),
          new Option<string?>("--out-file", "File path to export the roster to"),
          new Option<string?>("--out-dir", "Directory to export the roster to"),
 +        new Option<bool>("--mlb2008-mod", "Write an MLB Power Pros 2008 roster mod folder into --out-dir instead"),
++        new Option<bool>("--mlb2008-dolphin", "Write an MLB Power Pros 2008 Riivolution patch for Dolphin into --out-dir instead"),
        };
        command.Handler = GetHandler();
        return command;
-@@ -34,7 +35,8 @@ namespace PowerUp.CommandLine.Commands.Rosters
+@@ -34,7 +36,9 @@ namespace PowerUp.CommandLine.Commands.Rosters
          int? rosterId,
          string? inFile,
          string? outFile, 
 -        string? outDir
 +        string? outDir,
-+        bool mlb2008Mod
++        bool mlb2008Mod,
++        bool mlb2008Dolphin
        ) =>
        {
          if (!rosterId.HasValue)
-@@ -50,6 +52,15 @@ namespace PowerUp.CommandLine.Commands.Rosters
+@@ -50,6 +54,24 @@ namespace PowerUp.CommandLine.Commands.Rosters
            return;
          }
  
++        if (mlb2008Dolphin)
++        {
++          var outDirectory = string.IsNullOrEmpty(outDir) ? "." : outDir;
++          using var patch = rosterExportApi.ExportPowerPros2008Dolphin(roster);
++          System.IO.Compression.ZipFile.ExtractToDirectory(patch, outDirectory, overwriteFiles: true);
++          logger.LogInformation($"Wrote the MLB Power Pros 2008 Riivolution patch for Dolphin into {outDirectory}");
++          return;
++        }
++
 +        if (mlb2008Mod)
 +        {
 +          var modsDirectory = string.IsNullOrEmpty(outDir) ? "." : outDir;
@@ -96,24 +107,27 @@ index e6bd9c8..b7a10b1 100644
      }
    }
 diff --git a/PowerUp/PowerUp.ElectronUI/Api/Rosters/ExportRosterCommand.cs b/PowerUp/PowerUp.ElectronUI/Api/Rosters/ExportRosterCommand.cs
-index b24c224..1175f14 100644
+index b24c224..0f61391 100644
 --- a/PowerUp/PowerUp.ElectronUI/Api/Rosters/ExportRosterCommand.cs
 +++ b/PowerUp/PowerUp.ElectronUI/Api/Rosters/ExportRosterCommand.cs
-@@ -18,6 +18,9 @@ namespace PowerUp.ElectronUI.Api.Rosters
+@@ -18,6 +18,11 @@ namespace PowerUp.ElectronUI.Api.Rosters
      public Task<FileResponse> Execute(ExportRosterRequest request, IFormFile? file)
      {
        var roster = DatabaseConfig.Database.Load<Roster>(request.RosterId);
++      if (request.PowerPros2008Dolphin)
++        return Task.FromResult(new FileResponse($"{roster!.Name} (Dolphin).zip", _rosterExportApi.ExportPowerPros2008Dolphin(roster), MediaTypeNames.Application.Zip));
 +      if (request.PowerPros2008Mod)
 +        return Task.FromResult(new FileResponse($"{roster!.Name}.zip", _rosterExportApi.ExportPowerPros2008Mod(roster), MediaTypeNames.Application.Zip));
 +
        using var fileStream = file?.OpenReadStream();
        var parameters = new RosterExportParameters 
        {
-@@ -33,6 +36,7 @@ namespace PowerUp.ElectronUI.Api.Rosters
+@@ -33,6 +38,8 @@ namespace PowerUp.ElectronUI.Api.Rosters
    public class ExportRosterRequest
    {
      public int RosterId { get; set; }
 +    public bool PowerPros2008Mod { get; set; }
++    public bool PowerPros2008Dolphin { get; set; }
      public IFormFile? SourceGameSave { get; set; }
    }
  }
@@ -353,18 +367,19 @@ index 1bd5385..f0c3e83 100644
      hitterSpecialAbilitiesRequest: {
        situational: {
 diff --git a/PowerUp/PowerUp.ElectronUI/electron/src/app/rosterEditor/exportRosterApiClient.ts b/PowerUp/PowerUp.ElectronUI/electron/src/app/rosterEditor/exportRosterApiClient.ts
-index 966c1eb..45f6b90 100644
+index 966c1eb..63dc7d4 100644
 --- a/PowerUp/PowerUp.ElectronUI/electron/src/app/rosterEditor/exportRosterApiClient.ts
 +++ b/PowerUp/PowerUp.ElectronUI/electron/src/app/rosterEditor/exportRosterApiClient.ts
-@@ -2,6 +2,7 @@ import { CommandFetcher } from "../../utils/commandFetcher";
+@@ -2,6 +2,8 @@ import { CommandFetcher } from "../../utils/commandFetcher";
  
  export interface ExportRosterRequest {
    rosterId: number;
 +  powerPros2008Mod?: boolean;
++  powerPros2008Dolphin?: boolean;
  }
  
  export class ExportRosterApiClient {
-@@ -16,6 +17,12 @@ export class ExportRosterApiClient {
+@@ -16,6 +18,12 @@ export class ExportRosterApiClient {
      return this.commandFetcher.executeWithFile(this.commandName, request, file);
    }
  
@@ -378,7 +393,7 @@ index 966c1eb..45f6b90 100644
      return this.commandFetcher.execute('ExportCsv', request);
    }
 diff --git a/PowerUp/PowerUp.ElectronUI/electron/src/app/rosterEditor/rosterExportModal.tsx b/PowerUp/PowerUp.ElectronUI/electron/src/app/rosterEditor/rosterExportModal.tsx
-index ef7adb8..b7dea6e 100644
+index ef7adb8..554174d 100644
 --- a/PowerUp/PowerUp.ElectronUI/electron/src/app/rosterEditor/rosterExportModal.tsx
 +++ b/PowerUp/PowerUp.ElectronUI/electron/src/app/rosterEditor/rosterExportModal.tsx
 @@ -32,7 +32,7 @@ interface State {
@@ -386,11 +401,11 @@ index ef7adb8..b7dea6e 100644
  }
  
 -type ExportType = 'game-save' | 'csv';
-+type ExportType = 'game-save' | 'mlb-2008-mod' | 'csv';
++type ExportType = 'game-save' | 'mlb-2008-mod' | 'mlb-2008-dolphin' | 'csv';
  
  function RosterExportModal(props: RosterExportModalProps) {
    const { appContext, rosterId, closeDialog } = props;
-@@ -62,6 +62,15 @@ function RosterExportModal(props: RosterExportModalProps) {
+@@ -62,6 +62,24 @@ function RosterExportModal(props: RosterExportModalProps) {
                onSelect={() => setState(p => ({ ...p, exportType: 'game-save' }))} 
              />
            </RadioButtonWrapper>
@@ -403,10 +418,19 @@ index ef7adb8..b7dea6e 100644
 +              onSelect={() => setState(p => ({ ...p, exportType: 'mlb-2008-mod' }))}
 +            />
 +          </RadioButtonWrapper>
++          <RadioButtonWrapper>
++            <span>MLB Power Pros 2008 for Dolphin</span>
++            <RadioButton
++              groupName='exportType'
++              value='mlb-2008-dolphin'
++              checked={state.exportType === 'mlb-2008-dolphin'}
++              onSelect={() => setState(p => ({ ...p, exportType: 'mlb-2008-dolphin' }))}
++            />
++          </RadioButtonWrapper>
            <RadioButtonWrapper>
              <span>CSV</span>
              <RadioButton 
-@@ -94,6 +103,11 @@ function RosterExportModal(props: RosterExportModalProps) {
+@@ -94,6 +112,16 @@ function RosterExportModal(props: RosterExportModalProps) {
          onSelection={file => setState(p => ({ ...p, selectedGameSaveFile: file }))}
          />
        </>}
@@ -415,22 +439,40 @@ index ef7adb8..b7dea6e 100644
 +        straight into its mods folder; otherwise a zip to extract there. Turn it on in MODS; it applies to
 +        every mode, MLB Life included.
 +      </p>}
++      {state.exportType === 'mlb-2008-dolphin' && <p style={{ fontSize: FONT_SIZES._14 }}>
++        A Riivolution patch for MLB Power Pros 2008 on Dolphin, built from the project.bin you imported. Extract
++        the zip into Dolphin's Load\Riivolution folder, then right-click the game, choose Start with Riivolution
++        Patches and turn the roster on. Your disc image is not changed.
++      </p>}
      </div>
      <div style={{ display: 'flex', gap: '4px' }}>
        <Button variant='Outline' size='Small' onClick={closeDialog}>Cancel</Button>
-@@ -104,6 +118,8 @@ function RosterExportModal(props: RosterExportModalProps) {
+@@ -104,6 +132,10 @@ function RosterExportModal(props: RosterExportModalProps) {
    async function exportRoster() {
      if(state.exportType === 'game-save')
        exportRosterAsGameSave();
 +    else if(state.exportType === 'mlb-2008-mod')
 +      exportRosterAsPowerPros2008Mod();
++    else if(state.exportType === 'mlb-2008-dolphin')
++      exportRosterForDolphin();
      else
        exportRosterAsCsv();
    }
-@@ -118,6 +134,24 @@ function RosterExportModal(props: RosterExportModalProps) {
+@@ -118,6 +150,35 @@ function RosterExportModal(props: RosterExportModalProps) {
      closeDialog();
    }
  
++  async function exportRosterForDolphin() {
++    const response = await exportApiClientRef.current.execute({
++      rosterId: rosterId,
++      powerPros2008Dolphin: true,
++    }, null);
++    if(!response) return;
++
++    downloadFile(response);
++    closeDialog();
++  }
++
 +  async function exportRosterAsPowerPros2008Mod() {
 +    const saved = await exportApiClientRef.current.executeToMods({ rosterId: rosterId });
 +    if(saved?.folder) {
@@ -870,7 +912,7 @@ index 8431233..c1dd6f3 100644
          {
            Stream = stream,
 diff --git a/PowerUp/PowerUp/GameSave/Api/RosterExportApi.cs b/PowerUp/PowerUp/GameSave/Api/RosterExportApi.cs
-index e06c584..95885e0 100644
+index e06c584..8ae55cb 100644
 --- a/PowerUp/PowerUp/GameSave/Api/RosterExportApi.cs
 +++ b/PowerUp/PowerUp/GameSave/Api/RosterExportApi.cs
 @@ -1,10 +1,13 @@
@@ -895,16 +937,17 @@ index e06c584..95885e0 100644
  using System.Linq;
  
  namespace PowerUp.GameSave.Api
-@@ -20,6 +24,8 @@ namespace PowerUp.GameSave.Api
+@@ -20,6 +24,9 @@ namespace PowerUp.GameSave.Api
    {
      Stream ExportRoster(RosterExportParameters parameters);
      void WriteRosterToFile(Roster roster, string filePath);
 +    Stream ExportPowerPros2008Mod(Roster roster);
 +    string WritePowerPros2008Mod(Roster roster, string modsDirectory);
++    Stream ExportPowerPros2008Dolphin(Roster roster);
    }
  
    public class RosterExportApi : IRosterExportApi
-@@ -72,6 +78,257 @@ namespace PowerUp.GameSave.Api
+@@ -72,6 +79,275 @@ namespace PowerUp.GameSave.Api
        WriteRosterToFile(roster, filePath, 0);
      }
  
@@ -939,6 +982,24 @@ index e06c584..95885e0 100644
 +      File.Delete(tempFilePath);
 +      zip.Position = 0;
 +      return zip;
++    }
++
++    /// <summary>
++    /// The roster for MLB Power Pros 2008 on Dolphin: a Riivolution patch (PowerPros2008Dolphin.Package)
++    /// holding the converted game_data.pack, built on the one stored when the 2008 roster was imported.
++    /// </summary>
++    public Stream ExportPowerPros2008Dolphin(Roster roster)
++    {
++      var packPath = PowerPros2008Roster.OriginalPackPath(_baseGameSavePathProvider.GetPath());
++      if (!File.Exists(packPath))
++        throw new InvalidOperationException("Import MLB Power Pros 2008's project.bin first (Import Roster > Game Save): the Dolphin patch is built on it.");
++      using var mod = new ZipArchive(ExportPowerPros2008Mod(roster), ZipArchiveMode.Read);
++      var datEntry = mod.Entries.First(e => e.FullName.EndsWith(".dat", StringComparison.OrdinalIgnoreCase));
++      using var dat = new MemoryStream();
++      using (var stream = datEntry.Open())
++        stream.CopyTo(dat);
++      var pack = PowerPros2008Dolphin.ToGameDataPack(dat.ToArray(), File.ReadAllBytes(packPath));
++      return PowerPros2008Dolphin.Package(roster.Name ?? "Roster", pack);
 +    }
 +
 +    /// <summary>Writes the 2008 mod folder into the game's mods folder and returns its path.</summary>
@@ -1162,7 +1223,7 @@ index e06c584..95885e0 100644
      private void WriteRosterToFile(Roster roster, string filePath, int gameSaveId)
      {
        // CHRISTODO: Don't hard code endian-ness
-@@ -122,6 +379,9 @@ namespace PowerUp.GameSave.Api
+@@ -122,6 +398,9 @@ namespace PowerUp.GameSave.Api
  
          var mappedFAs = freeAgents.Select(fa => _playerMapper.MapToGSPlayer(fa.player, MLBPPTeam.NationalLeagueAllStars, (ushort)ppIdByExportId[fa.playerExportId]));
          gsPlayers.AddRange(mappedFAs);
@@ -1284,12 +1345,250 @@ index 2cf95b5..08d7f8f 100644
      [GSUInt(0x79, bits: 8, bitOffset: 0)]
      public ushort? TopThrowingSpeedKMH { get; set; }
  
+diff --git a/PowerUp/PowerUp/GameSave/PowerPros2008/PowerPros2008Dolphin.cs b/PowerUp/PowerUp/GameSave/PowerPros2008/PowerPros2008Dolphin.cs
+new file mode 100644
+index 0000000..39c0b88
+--- /dev/null
++++ b/PowerUp/PowerUp/GameSave/PowerPros2008/PowerPros2008Dolphin.cs
+@@ -0,0 +1,232 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.IO.Compression;
++using System.Linq;
++using System.Security;
++using System.Text;
++
++namespace PowerUp.GameSave.PowerPros2008
++{
++  /// <summary>
++  /// MLB Power Pros 2008 on Dolphin: the exported roster becomes the game's own game_data.pack and a
++  /// Riivolution patch writes it over the one inside PROJECT.BIN, so the disc stays untouched. The
++  /// pack is built on the player's own game_data.pack (stored at import), so only the player's disc
++  /// goes into it. tools/roster/dolphin_roster.py in the recomp project does the same from the
++  /// command line.
++  /// </summary>
++  public static class PowerPros2008Dolphin
++  {
++    /// <summary>game_data.pack's place in PROJECT.BIN on RL8E54, the game's only release.</summary>
++    public const long GameDataPackOffset = 0x892B800;
++    public const string Section = "MLB Power Pros 2008 roster";
++
++    private const int Lineups = 0x40740, FreeAgents = 0x41040, Teams = 0x41680;
++    private static readonly byte[] TeamEntryUnmodeled = [0x00, 0x00, 0x38, 0x3F, 0xFF, 0xF0, 0xE3, 0x00];
++
++    /// <summary>
++    /// A zip to extract into Dolphin's Load\Riivolution folder: riivolution\MLBPP2008-NAME.xml and
++    /// MLBPP2008Roster\NAME\game_data.pack. Then right-click the game, Start with Riivolution Patches,
++    /// and turn the roster on.
++    /// </summary>
++    public static Stream Package(string name, byte[] pack)
++    {
++      var folder = SafeName(name);
++      var zip = new MemoryStream();
++      using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
++      {
++        using (var writer = new StreamWriter(archive.CreateEntry($"riivolution/MLBPP2008-{folder}.xml").Open(), new UTF8Encoding(false)))
++          writer.Write(RiivolutionXml(name, folder));
++        using (var entry = archive.CreateEntry($"MLBPP2008Roster/{folder}/game_data.pack").Open())
++          entry.Write(pack);
++      }
++      zip.Position = 0;
++      return zip;
++    }
++
++    public static string SafeName(string name)
++    {
++      var safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c < 0x20 ? '_' : c)).Trim(' ', '.');
++      return safe.Length == 0 ? "roster" : safe;
++    }
++
++    public static string RiivolutionXml(string name, string folder)
++    {
++      static string Esc(string s) => SecurityElement.Escape(s)!;
++      return "<wiidisc version=\"1\">\n" +
++        "  <id game=\"RL8E\"/>\n" +
++        "  <options>\n" +
++        $"    <section name=\"{Section}\">\n" +
++        $"      <option name=\"{Esc(name)}\">\n" +
++        $"        <choice name=\"On\"><patch id=\"{Esc(folder)}\"/></choice>\n" +
++        "      </option>\n" +
++        "    </section>\n" +
++        "  </options>\n" +
++        $"  <patch id=\"{Esc(folder)}\" root=\"/MLBPP2008Roster/{Esc(folder)}\">\n" +
++        $"    <file disc=\"/project.bin\" external=\"game_data.pack\" offset=\"0x{GameDataPackOffset:X}\" resize=\"false\"/>\n" +
++        "  </patch>\n" +
++        "</wiidisc>\n";
++    }
++
++    /// <summary>
++    /// game_data.pack with the roster of a PowerUp+ 2008 export (.dat, roster_ids = "2008"), built on
++    /// the original pack; every player enters unedited, as in 2008's own roster. A port of the
++    /// recomp's ConvertRoster (runtime mods.cpp) and tools/roster/powerup_to_2008.py; all three must
++    /// give the same bytes.
++    /// </summary>
++    public static byte[] ToGameDataPack(byte[] save, byte[] originalPack)
++    {
++      const int P = PowerPros2008Roster.PlayerSize, Block = PowerPros2008Roster.BlockSize;
++      if (save.Length < PowerPros2008Roster.SaveBlock2007 + Block)
++        throw new InvalidDataException("not an MLB Power Pros 2007 Wii save");
++      if (originalPack.Length != PowerPros2008Roster.PackBlock2008 + Block || Encoding.ASCII.GetString(originalPack, 0, 8) != "PACKWII ")
++        throw new InvalidDataException("unexpected game_data.pack");
++      var pack = (byte[])originalPack.Clone();
++      var oldBlock = save.AsSpan(PowerPros2008Roster.SaveBlock2007, Block).ToArray();
++      var original = originalPack.AsSpan(PowerPros2008Roster.PackBlock2008, Block).ToArray();
++      var newBlock = pack.AsSpan(PowerPros2008Roster.PackBlock2008, Block);
++
++      static string Person(byte[] block, int at, int monthBit, int dayBit)
++        => Convert.ToHexString(block, at + 0x16, 0x38) + "|" + GetBits(block, at, monthBit, 4) + "|" + GetBits(block, at, dayBit, 5);
++      var originals = new Dictionary<string, List<int>>();
++      var empty = new byte[P];
++      var foundEmpty = false;
++      for (var i = 0; i < PowerPros2008Roster.Slots; i++)
++      {
++        var at = i * P;
++        if (original[at] != 0 || original[at + 1] != 0)
++        {
++          var key = Person(original, at, 0x420, 0x424);
++          if (!originals.TryGetValue(key, out var list))
++            originals[key] = list = [];
++          list.Add(at);
++        }
++        else if (!foundEmpty)
++        {
++          Array.Copy(original, at, empty, 0, P);
++          foundEmpty = true;
++        }
++      }
++      var unnamed = PowerPros2008Fields.Unnamed2008;
++      var typical = unnamed.Select(bit =>
++      {
++        int set = 0, players = 0;
++        foreach (var at in originals.Values.SelectMany(v => v))
++        {
++          set += GetBits(original, at, bit, 1);
++          players++;
++        }
++        return set * 2 > players ? 1 : 0;
++      }).ToArray();
++
++      var to = new byte[P];
++      for (var i = 0; i < PowerPros2008Roster.Slots; i++)
++      {
++        var from = i * P;
++        empty.CopyTo(newBlock.Slice(i * P, P));
++        if (oldBlock[from] == 0 && oldBlock[from + 1] == 0)
++          continue;
++        Array.Clear(to);
++        int? baseAt = null;
++        if (originals.TryGetValue(Person(oldBlock, from, 0x42B, 0x42F), out var same))
++        {
++          baseAt = same[0];
++          foreach (var candidate in same)
++            if (original[candidate] == oldBlock[from] && original[candidate + 1] == oldBlock[from + 1])
++            {
++              baseAt = candidate;
++              break;
++            }
++          Array.Copy(original, baseAt.Value, to, 0, P);
++        }
++        Array.Copy(oldBlock, from, to, 0, 0x5C);
++        Array.Copy(oldBlock, from + 0x60, to, 0x60, 0x0F);
++        foreach (var field in PowerPros2008Fields.All)
++        {
++          var value = GetBits(oldBlock, from, field.From, field.Bits);
++          if (field.BirthYear && value != 0)
++            value += 1;  // PowerUp dates count from opening day 2007
++          SetBits(to, field.To, field.ToBits, value);
++        }
++        SetBits(to, 0x492, 14, GetBits(oldBlock, from, 0x492, 14));  // voice, already in 2008's numbering
++        if (baseAt is int b)
++        {
++          foreach (var bit in unnamed)
++            SetBits(to, bit, 1, GetBits(original, b, bit, 1));
++          if (to[2] == original[b + 2] && to[3] == original[b + 3] && (to[2] << 8 | to[3]) >= 0xF00)
++            Array.Copy(original, b + 4, to, 4, 0x12);
++        }
++        else
++        {
++          for (var k = 0; k < unnamed.Length; k++)
++            SetBits(to, unnamed[k], 1, typical[k]);
++        }
++        foreach (var field in PowerPros2008Fields.Mod2008)
++          SetBits(to, field.To, field.ToBits, GetBits(oldBlock, from, field.From, field.Bits));
++        SetBits(to, 0x283, 2, 0b10);  // Unedited (0x50.3) set, IsEdited (0x50.4) clear
++        to.CopyTo(newBlock.Slice(i * P, P));
++      }
++
++      oldBlock.AsSpan(Lineups).CopyTo(newBlock.Slice(Lineups));
++      int emptyEntry = -1, usedFreeAgent = -1;
++      for (var o = FreeAgents; o < Block; o += 8)
++      {
++        var blank = original[o] == 0 && original[o + 1] == 0;
++        if (blank && emptyEntry < 0)
++          emptyEntry = o;
++        if (!blank && o < Teams && usedFreeAgent < 0)
++          usedFreeAgent = o;
++      }
++      for (var o = FreeAgents; o < Block; o += 8)
++      {
++        var entry = newBlock.Slice(o, 8);
++        if (entry[0] == 0 && entry[1] == 0)
++        {
++          if (emptyEntry >= 0)
++            original.AsSpan(emptyEntry, 8).CopyTo(entry);
++        }
++        else if (o < Teams)
++        {
++          if (usedFreeAgent >= 0)
++            original.AsSpan(usedFreeAgent + 2, 6).CopyTo(entry.Slice(2));
++        }
++        else if (entry[0] == original[o] && entry[1] == original[o + 1])
++        {
++          for (var k = 0; k < 8; k++)
++            entry[k] = (byte)((entry[k] & ~TeamEntryUnmodeled[k]) | (original[o + k] & TeamEntryUnmodeled[k]));
++        }
++      }
++      for (var o = Lineups; o < FreeAgents; o += 4)
++      {
++        var entry = newBlock.Slice(o, 4);
++        if (entry[0] == original[o] && entry[1] == original[o + 1] && entry[2] >> 4 == original[o + 2] >> 4)
++          original.AsSpan(o, 4).CopyTo(entry);
++      }
++      return pack;
++    }
++
++    private static int GetBits(byte[] data, int at, int bit, int count)
++    {
++      var value = 0;
++      for (var i = 0; i < count; i++)
++      {
++        var b = bit + i;
++        value = (value << 1) | ((data[at + b / 8] >> (7 - b % 8)) & 1);
++      }
++      return value;
++    }
++
++    private static void SetBits(byte[] record, int bit, int count, int value)
++    {
++      for (var i = 0; i < count; i++)
++      {
++        var b = bit + i;
++        var mask = (byte)(0x80 >> (b % 8));
++        if (((value >> (count - 1 - i)) & 1) != 0)
++          record[b / 8] |= mask;
++        else
++          record[b / 8] &= (byte)~mask;
++      }
++    }
++  }
++}
 diff --git a/PowerUp/PowerUp/GameSave/PowerPros2008/PowerPros2008Fields.cs b/PowerUp/PowerUp/GameSave/PowerPros2008/PowerPros2008Fields.cs
 new file mode 100644
-index 0000000..e330a50
+index 0000000..634e8d4
 --- /dev/null
 +++ b/PowerUp/PowerUp/GameSave/PowerPros2008/PowerPros2008Fields.cs
-@@ -0,0 +1,237 @@
+@@ -0,0 +1,253 @@
 +// Generated by tools/roster/powerup_to_2008.py --emit-cs (MLB Power Pros 2008 recomp project)
 +// from GSPlayer.cs: 2007 (bit, width) -> 2008 (bit, width) for every player field outside the
 +// byte ranges copied as they are (0x00..0x5B, 0x60..0x6E). BirthYear moves by one year.
@@ -1477,6 +1776,22 @@ index 0000000..e330a50
 +      0x477, 0x478, 0x479, 0x47A, 0x47B, 0x47C, 0x47D, 0x47E, 0x47F, 0x480, 0x481, 0x482,
 +      0x483, 0x484, 0x485, 0x486, 0x487, 0x488, 0x489, 0x48A, 0x48B, 0x48C, 0x48D, 0x48E,
 +      0x48F, 0x490, 0x491,
++    ];
++
++    /// <summary>The same bits at their 2008 positions, sorted (the runtime's kRosterUnnamedRuns).</summary>
++    public static readonly int[] Unnamed2008 =
++    [
++      0x270, 0x271, 0x272, 0x273, 0x274, 0x275, 0x276, 0x277, 0x278, 0x279, 0x27A, 0x27B,
++      0x27C, 0x27D, 0x27E, 0x27F, 0x280, 0x281, 0x282, 0x285, 0x286, 0x287, 0x299, 0x29A,
++      0x29B, 0x29C, 0x29D, 0x29E, 0x29F, 0x2A0, 0x2A1, 0x2A2, 0x2A3, 0x2B0, 0x2BF, 0x2D2,
++      0x2D3, 0x2DE, 0x2DF, 0x315, 0x316, 0x318, 0x319, 0x31B, 0x31C, 0x31E, 0x31F, 0x320,
++      0x321, 0x322, 0x323, 0x324, 0x325, 0x326, 0x327, 0x328, 0x329, 0x32A, 0x32B, 0x32C,
++      0x32D, 0x32E, 0x32F, 0x330, 0x331, 0x332, 0x333, 0x334, 0x335, 0x336, 0x337, 0x338,
++      0x339, 0x33A, 0x33F, 0x350, 0x354, 0x35B, 0x35C, 0x35D, 0x35E, 0x35F, 0x39E, 0x3AC,
++      0x3AD, 0x3AE, 0x3B8, 0x3BA, 0x3C4, 0x3C5, 0x405, 0x46E, 0x46F, 0x470, 0x471, 0x472,
++      0x473, 0x474, 0x475, 0x476, 0x477, 0x478, 0x479, 0x47A, 0x47B, 0x47C, 0x47D, 0x47E,
++      0x47F, 0x480, 0x481, 0x482, 0x483, 0x484, 0x485, 0x486, 0x487, 0x488, 0x489, 0x48A,
++      0x48B, 0x48C, 0x48D, 0x48E, 0x48F, 0x490, 0x491,
 +    ];
 +
 +    /// <summary>Abilities only 2008 has: 2007-layout slot -> 2008 bits (GSPlayer *2008 fields).</summary>
