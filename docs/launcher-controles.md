@@ -42,6 +42,8 @@ Volver (Esc, Retroceso, K o Círculo/B) solo cuenta en el fotograma en que se pu
 
 El launcher está en español o en inglés. Por defecto usa el idioma de Windows: español si Windows está en español e inglés en cualquier otro caso. Para cambiarlo: **AJUSTES > INTERFAZ > IDIOMA / LANGUAGE** (Automático, Español o English). El cambio se ve al momento y se guarda en `Config.toml` (`[ui] language = "auto" | "es" | "en"`); el Setup y el Texture Studio usan el mismo ajuste.
 
+**AJUSTES > INTERFAZ > MODO DESARROLLADOR** (No por defecto) muestra herramientas para probar: el menú **Developer** en la barra de F10 (ranuras de estados guardados con su hora, guardar, cargar y liberar la memoria) y las teclas **F5** (guardar estado), **F7** (cargar) y **F6** (cambiar de ranura, 1–3). Un estado guardado solo dura mientras el juego siga abierto. Se aplica al momento y se guarda en `Config.toml` (`[debug] developer_mode`). Detalle en `docs/depuracion.md` («Estados guardados»).
+
 ## Mejoras
 
 **AJUSTES > MEJORAS** reúne lo que el juego de la Wii no tiene: cambios en cómo se juega o en lo que ofrece. Lo gráfico (FSR, filtrado, MSAA) se queda en VIDEO porque no cambia el juego, solo cómo se ve.
@@ -53,13 +55,13 @@ El launcher está en español o en inglés. Por defecto usa el idioma de Windows
 
 **AJUSTES > MEJORAS > TEMPORADAS** (experimental) decide cuánto dura el modo Temporada: **10 (original)**, que acaba tras la temporada de 2017 como en la Wii; **20**, que sigue hasta 2027; o **Sin límite**, que no acaba nunca. Se guarda en `Config.toml` (`[season] max_seasons = 10 | 20 | 0`; 0 es sin límite).
 
-**AJUSTES > MEJORAS > EDAD DE RETIRO** (experimental; de 35 a 50 años, **45** por defecto) solo actúa con 20 temporadas o sin límite, en Temporada y en MLB Life: al acabar cada temporada se retira todo jugador de esa edad o más, y por año pueden retirarse más jugadores que en el original (que retira 16 como mucho), así la liga no envejece. Ningún equipo baja de su mínimo de bateadores o lanzadores (lo decide el juego). Con 10 temporadas se retira como en la Wii. Se guarda en `Config.toml` (`[season] retire_age`). La misma edad se cambia dentro del juego, en SYSTEM > OPTIONS > SEASON SETTINGS, renglón RETIRE AGE (solo en partidas de más de 10 temporadas; A pasa a la edad siguiente y OK la guarda).
-
 - Con 20 o sin límite, una partida que el juego original ya dio por terminada (tras la temporada 10, que repite el final al cargarla) sigue en 2018.
 - Una partida que ya pasó del tope elegido sigue igual, para no estropearla: una de más de 10 temporadas sigue con 20, y una de después de 2027 sigue sin límite.
 - El juego guarda 10 años de finanzas y de registros de los equipos; los años 11 a 20 van en la parte libre del final del archivo de la partida (`pm3usse<hueco>.dat`). Con 10, la partida queda igual byte a byte que la del original.
 - **Sin límite:** las tablas del juego guardan 20 años. Al acabar cada temporada a partir de 2027, el año más antiguo sale de ellas y se guarda en un archivo de temporadas viejas dentro de la misma partida (caben unas 34; después se descarta la más antigua). Las pantallas del juego muestran los 20 años más recientes, con el año real y los días de la semana de ese año.
 - El texto de la despedida del final dice «10 years» aunque hayan pasado 20.
+
+**Retiros y draft en partidas largas** (más de 10 temporadas, en Temporada y en MLB Life) no están en el launcher: se cambian dentro del juego, en SYSTEM > OPTIONS > SEASON SETTINGS. RETIRE AGE (35 a 50, **45** por defecto): todo jugador de esa edad o más se retira al acabar la temporada, hasta el tope de RETIRE LIMIT. RETIRE LIMIT (**80-90** por defecto, Original (no recomendado), 100, 120, 150, 200 o No Limit): cuántos se retiran por año, la mitad bateadores y la mitad lanzadores, primero los que tienen la edad de retiro y luego el sorteo del juego; con «80-90» el tope se sortea cada año, y con Original se retira como en la Wii (16-24, sin edad de retiro). Ningún equipo baja de su mínimo de bateadores o lanzadores (lo decide el juego). DRAFT ROUNDS (1 a 10, **3** por defecto): rondas del draft de junio (el original tiene 2; la pantalla rotula de 1st a 10th ROUND); la camada tiene al menos 100 prospectos (rondas × equipos + 10). Cada novato necesita un id libre del juego, y esos ids los devuelven los retiros: si hay pocos, la camada es menor y se juegan solo las rondas que alcanza a llenar (para 10 rondas, unos 300 novatos por año, hacen falta unos 300 retiros por año: RETIRE LIMIT en 200 o No Limit). Se guardan en `Config.toml` (`[season] retire_age`, `retire_limit` = 90, 0 original, 1 sin límite o el número, `draft_rounds`).
 
 Detalles en `docs/ingenieria-inversa.md` («Año de la temporada») y `docs/superpowers/plans/2026-10-19-season-20-build.md`.
 
