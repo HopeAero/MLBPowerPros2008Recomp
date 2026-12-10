@@ -7,6 +7,9 @@ would commit (staged by default, or every tracked file with --all) and fails on:
   - binary content;
   - files over 512 KiB;
   - long hex or base64 blobs (a lone 64-digit SHA-256 is allowed).
+Allowed binaries: original launcher art (assets/launcher/*.png), README screenshots of the project's own
+windows (docs/media/) and the original AI-generated sources the runtime's pictures are built from
+(tools/assets/*.png, e.g. tools/season_glyphs.py and tools/draft_ordinals.py; never game art).
 
 Install as a pre-commit hook:  python tools/check_no_game_data.py --install-hook
 """
@@ -50,6 +53,9 @@ def problems(path: str, data: bytes) -> list[str]:
     # Original launcher art (not game content) is the only binary allowed in the repository.
     if path.startswith("assets/launcher/") and ext == "png":
         return [f"{len(data)} bytes (> 4 MiB)"] if len(data) > 4 * 1024 * 1024 else []
+    # Original art generated with AI (Antigravity) that tools turn into runtime tables; never game art.
+    if path.startswith("tools/assets/") and ext == "png":
+        return [f"{len(data)} bytes (> 2 MiB)"] if len(data) > 2 * 1024 * 1024 else []
     # README screenshots of the project's own windows (launcher, Setup), never of the game itself.
     if path.startswith("docs/media/") and ext in ("png", "jpg"):
         return [f"{len(data)} bytes (> 512 KiB)"] if len(data) > MAX_BYTES else []
@@ -95,6 +101,9 @@ def demo() -> None:
     assert problems("config/a.map", b"80004000 __start\n8000403c main\n") == []
     assert problems("assets/launcher/main.png", b"\x89PNG\x00") == []
     assert problems("assets/other.png", b"\x89PNG\x00") == ["binary content"]
+    assert problems("tools/assets/font_sheet.png", b"\x89PNG\x00") == []
+    assert problems("tools/assets/big.png", b"\x00" * (2 * 1024 * 1024 + 1))[0].endswith("(> 2 MiB)")
+    assert problems("tools/assets/x.bin", b"\x00")[0] == "game file type .bin"
     assert problems("docs/media/setup-en.jpg", b"\xff\xd8\x00") == []
     assert problems("docs/media/big.jpg", b"\x00" * (MAX_BYTES + 1))[0].endswith("(> 512 KiB)")
     assert problems("docs/media/x.wav", b"\x00")[0] == "game file type .wav"
