@@ -24,3 +24,4 @@ Python is 3.12, run isolated (`python -I`); runtime test targets build in `local
 | `runtime/src/launcher.cpp` (any launcher change) | `tools/test-launcher.ps1`, plus PrintWindow screenshots of what changed (`tools/probe/winshot.py`) |
 | The update flow as a whole, before a release that changes it | the fake-release end-to-end run (`docs/traspaso.md`, «Actualizaciones desde el launcher»): Setup install, `update_manifest.py release` into a folder, launcher with `MLBPP_UPDATE_URL=file:///<folder>/` |
 | A runtime patch | `git -C local\wiicompiled-mlb\src apply -R --check tools\patches\<patch>.patch` |
+| A runtime native (`REGISTER_NATIVE_FUNCTION`, `PPC_NATIVE_OVERRIDE`) or `immediate_overrides` | `python -I tools/native_catalog.py` (regenerates `docs/funciones-nativas.md` and `docs/en/native-functions.md`; `--check` fails when they are stale) |
