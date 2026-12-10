@@ -1,0 +1,1033 @@
+diff --git a/runtime/include/fiber_manager.h b/runtime/include/fiber_manager.h
+index a389272..d3c2eba 100644
+--- a/runtime/include/fiber_manager.h
++++ b/runtime/include/fiber_manager.h
+@@ -99,6 +99,21 @@ public:
+     // Diagnostics: every guest thread's state and saved registers (WIICOMPILED_DEBUG_THREADS).
+     static void DebugDumpThreads();
+ 
++    // In-session save states (save_state.cpp). The fiber table, the current guest thread and the
++    // shared CPU context pointer as they are; host handles stay valid while the fibers live.
++    struct SavedState {
++        std::unordered_map<uint32_t, GuestFiber> fibers;
++        uint32_t currentGuestThread = 0;
++        CpuContext* cpuContext = nullptr;
++    };
++    static SavedState SaveState();
++    // Puts a saved table back. Live fibers the saved table does not know (threads created after
++    // the save) are destroyed; the caller checks first that every saved handle is still alive.
++    static void RestoreState(const SavedState& state);
++    // The host context of every live guest thread, the scheduler's included.
++    static std::vector<void*> LiveHostContexts();
++    static void* SchedulerContext() { return s_schedulerFiber; }
++
+ private:
+     // The fiber entry point wrapper
+ #if defined(_WIN32)
+diff --git a/runtime/include/isa/ppc_isa_int.h b/runtime/include/isa/ppc_isa_int.h
+index a9e93cc..54b0b0e 100644
+--- a/runtime/include/isa/ppc_isa_int.h
++++ b/runtime/include/isa/ppc_isa_int.h
+@@ -28,6 +28,9 @@ extern "C" uint32_t PPC_Mcrf(uint32_t dstField, uint32_t srcField);
+ // Time base helpers (PowerPC 'mftb' / 'mftbu') - declared so generated code can call them.
+ extern "C" uint32_t PPC_Mftb();
+ extern "C" uint32_t PPC_Mftbu();
++// The 64-bit time base, and setting it (save states move it back to the saved moment).
++extern "C" uint64_t PPC_GetTimeBase();
++extern "C" void PPC_SetTimeBase(uint64_t ticks);
+ 
+ // Carry helpers used by translated arithmetic that depends on XER[CA].
+ extern "C" uint32_t PPC_UpdateCarryAdd(uint32_t lhs, uint32_t rhs, uint32_t carryIn);
+diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
+index d5a6df0..fbbc8a6 100644
+--- a/runtime/include/runtime_config.h
++++ b/runtime/include/runtime_config.h
+@@ -53,6 +53,7 @@ struct RuntimeUserConfig {
+     std::optional<bool> successTeams;  // [exhibition] success_teams: Success mode's teams in Exhibition
+     std::optional<bool> arrangeCustomUniforms;  // [arrange] custom_uniforms: imported uniforms per Arrange team
+     std::optional<bool> twoWayPlayer;    // [season] two_way_player: a starting pitcher can also be the DH
++    std::optional<bool> developerMode;   // [debug] developer_mode: test tools (F10 Developer menu, save states)
+     // Lighter graphics (hle/mlb/gfx_options.cpp), launcher VIDEO tab; all as on the Wii by default.
+     std::optional<std::string> playerShadows;  // [video] shadows: "full", "simple" (round blob) or "off"
+     std::optional<std::string> crowdLevel;     // [video] crowd: "full", "less" (half the stands) or "off"
+@@ -505,6 +506,7 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+     config.successTeams = FindConfigValue<bool>(document, "exhibition", "success_teams");
+     config.arrangeCustomUniforms = FindConfigValue<bool>(document, "arrange", "custom_uniforms");
+     config.twoWayPlayer = FindConfigValue<bool>(document, "season", "two_way_player");
++    config.developerMode = FindConfigValue<bool>(document, "debug", "developer_mode");
+     if (auto value = FindConfigValue<std::string>(document, "video", "shadows");
+         value && (*value == "full" || *value == "simple" || *value == "off")) {
+         config.playerShadows = *value;
+@@ -1052,6 +1054,15 @@ inline bool SetSuccessTeams(bool value) {
+ // 2026-11-09). [arrange] custom_uniforms is still parsed but no longer read.
+ inline bool ArrangeCustomUniforms(bool = false) { return true; }
+ 
++inline bool DeveloperMode(bool fallback = false) {
++    return Get().developerMode.value_or(fallback);
++}
++
++inline bool SetDeveloperMode(bool value) {
++    Mutable().developerMode = value;
++    return WriteSetting("debug", "developer_mode", value ? "true" : "false");
++}
++
+ inline bool TwoWayPlayer(bool fallback = false) {
+     return Get().twoWayPlayer.value_or(fallback);
+ }
+diff --git a/runtime/include/save_state.h b/runtime/include/save_state.h
+new file mode 100644
+index 0000000..7d5a371
+--- /dev/null
++++ b/runtime/include/save_state.h
+@@ -0,0 +1,44 @@
++#pragma once
++// In-session save states (src/save_state.cpp): F5 saves, F7 loads, F6 picks the slot (1-3), also in the
++// F10 bar's Developer menu; the debug console has `savestate N` / `loadstate N`. Windows only; a state
++// lives until the game closes.
++//
++// Guest threads are host fibers on one host thread, so at a safe point (GXCopyDisp, after Aurora's
++// frame worker finished the frame) every guest thread but the caller is suspended in a fiber switch.
++// A dedicated host fiber then copies guest memory, each guest fiber's FIBER block and committed stack,
++// the fiber table and the shared CPU context, and every registered module's host state. Loading writes
++// all of it back and switches to the fiber that saved, which wakes up inside the save's safe point.
++#include <functional>
++#include <string>
++
++namespace save_state {
++
++// A module's host-side state: Capture copies it and returns what puts that copy back.
++using Restore = std::function<void()>;
++using Capture = std::function<Restore()>;
++void Register(const char* name, Capture capture);
++
++// Something that makes saving unsafe right now (an open NAND file): returns why, or nullptr. A save
++// waits for a frame where no check objects, up to a few seconds.
++using Check = std::function<const char*()>;
++void RegisterCheck(Check check);
++
++// On with the launcher's DEVELOPER MODE ([debug] developer_mode) or the debug console (MLBPP_DEBUG); the
++// keys do nothing otherwise, so a player cannot load a state by accident.
++bool Enabled();
++
++// The F10 bar's Developer menu contents (inside an open ImGui menu).
++void DrawMenu();
++
++// Called from any thread (hotkeys, debug console); runs at the next safe point.
++void RequestSave(int slot);
++void RequestLoad(int slot);
++void NextSlot();
++
++// The safe point (GX__CopyDisp, frame worker idle).
++void AtSafePoint();
++
++// A short notice drawn over the game (settings overlay, inside the ImGui frame).
++void DrawNotice();
++
++}  // namespace save_state
+diff --git a/runtime/src/fiber_manager.cpp b/runtime/src/fiber_manager.cpp
+index f2ad393..8543664 100644
+--- a/runtime/src/fiber_manager.cpp
++++ b/runtime/src/fiber_manager.cpp
+@@ -480,6 +480,41 @@ GuestFiber* GuestFiberManager::GetFiber(uint32_t guestThreadAddr) {
+     return it != s_fibers.end() ? &it->second : nullptr;
+ }
+ 
++GuestFiberManager::SavedState GuestFiberManager::SaveState() {
++    std::lock_guard<std::mutex> lock(s_mutex);
++    return SavedState{s_fibers, s_currentGuestThread, s_cpuContext};
++}
++
++void GuestFiberManager::RestoreState(const SavedState& state) {
++    PurgePendingFibers();
++    std::lock_guard<std::mutex> lock(s_mutex);
++    for (auto& [address, fiber] : s_fibers) {
++        auto saved = state.fibers.find(address);
++        const bool kept = saved != state.fibers.end() && saved->second.fiber == fiber.fiber;
++        if (!kept && fiber.fiber && !fiber.isSchedulerFiber && !HostContext::IsCurrent(fiber.fiber)) {
++            HostContext::Destroy(fiber.fiber);
++        }
++    }
++    s_fibers = state.fibers;
++    s_currentGuestThread = state.currentGuestThread;
++    s_cpuContext = state.cpuContext;
++}
++
++std::vector<void*> GuestFiberManager::LiveHostContexts() {
++    std::lock_guard<std::mutex> lock(s_mutex);
++    std::vector<void*> contexts;
++    for (const auto& [address, fiber] : s_fibers) {
++        if (fiber.fiber && !fiber.terminated &&
++            std::find(contexts.begin(), contexts.end(), fiber.fiber) == contexts.end()) {
++            contexts.push_back(fiber.fiber);
++        }
++    }
++    if (s_schedulerFiber && std::find(contexts.begin(), contexts.end(), s_schedulerFiber) == contexts.end()) {
++        contexts.push_back(s_schedulerFiber);
++    }
++    return contexts;
++}
++
+ bool GuestFiberManager::HasFiber(uint32_t guestThreadAddr) {
+     std::lock_guard<std::mutex> lock(s_mutex);
+     return s_fibers.count(guestThreadAddr) > 0;
+diff --git a/runtime/src/hle/audio/audio.cpp b/runtime/src/hle/audio/audio.cpp
+index a276446..5ab8c47 100644
+--- a/runtime/src/hle/audio/audio.cpp
++++ b/runtime/src/hle/audio/audio.cpp
+@@ -1,3 +1,4 @@
++#include "save_state.h"
+ #include "memory.h"
+ #include "guest_interrupt_context.h"
+ #include "hle_stubs.h"
+@@ -48,6 +49,31 @@ struct AIDmaState {
+ 
+ AIDmaState g_ai{};
+ 
++// Save states (save_state.h): the AI DMA registers; the tick restarts from the next poll.
++namespace {
++const bool g_aiSaveStateRegistered = [] {
++    save_state::Register("ai", [] {
++        std::lock_guard<std::mutex> lock(g_ai.mutex);
++        const uint32_t start = g_ai.startAddr, registerStart = g_ai.registerStartAddr, length = g_ai.length,
++                       callback = g_ai.callback, rate = g_ai.sampleRate, left = g_ai.bytesLeft;
++        const bool enabled = g_ai.enabled;
++        return save_state::Restore([=] {
++            std::lock_guard<std::mutex> lock(g_ai.mutex);
++            g_ai.startAddr = start;
++            g_ai.registerStartAddr = registerStart;
++            g_ai.length = length;
++            g_ai.callback = callback;
++            g_ai.sampleRate = rate;
++            g_ai.bytesLeft = left;
++            g_ai.enabled = enabled;
++            g_ai.accumulatorSeconds = 0.0;
++            g_ai.tickActive = false;
++        });
++    });
++    return true;
++}();
++}  // namespace
++
+ // Audio degradation is invisible to the player except as silence, so every
+ // notice below reaches stderr unconditionally. The ones that sit on the
+ // per-DMA-frame path keep their one-shot latch in g_ai.
+diff --git a/runtime/src/hle/gx/gx_copy.cpp b/runtime/src/hle/gx/gx_copy.cpp
+index eaf6809..64a06f4 100644
+--- a/runtime/src/hle/gx/gx_copy.cpp
++++ b/runtime/src/hle/gx/gx_copy.cpp
+@@ -1,5 +1,6 @@
+ // gx_copy.cpp - Framebuffer Copy Operations
+ #include "gx_internal.h"
++#include "save_state.h"
+ 
+ #include "settings_overlay.h"
+ 
+@@ -128,6 +129,8 @@ extern "C" void GX__CopyDisp_8016fc38(uint32_t da, uint32_t c) {
+     // (not the cheaper SEALED phase GXDrawDone waits for) because ImGui's draw lists, owned by
+     // Aurora's render worker, replay during encode; aurora_end_frame would join here anyway.
+     aurora_wait_for_frame_worker();
++    // The frame is done and every other guest thread waits in a fiber switch: save states run here.
++    save_state::AtSafePoint();
+     settings_overlay::Draw();
+     // Seal, pace to the VI retrace boundary (Aurora renders the sealed frame
+     // during the wait), and pre-warm the next frame.
+diff --git a/runtime/src/hle/mlb/debug_console.cpp b/runtime/src/hle/mlb/debug_console.cpp
+index facaa9e..c08bbf6 100644
+--- a/runtime/src/hle/mlb/debug_console.cpp
++++ b/runtime/src/hle/mlb/debug_console.cpp
+@@ -2,7 +2,9 @@
+ // watchdog and a date-stall check, for any game mode. Addresses: docs/ingenieria-inversa.md §8
+ // (scene manager) and §9 (Season state).
+ #include "debug_console.h"
++#include "save_state.h"
+ 
++#include <vector>
+ #include <array>
+ #include <atomic>
+ #include <chrono>
+@@ -144,6 +146,16 @@ bool Trace(uint32_t address) {
+     return false;
+ }
+ 
++// Coverage: with "cover on" every translated function entry sets its bit (one per 4 bytes of
++// 0x80000000-0x81000000), so two runs can be compared function by function ("cover dump NAME").
++bool g_coverOn = false;
++std::vector<uint64_t> g_coverBits;
++
++void CoverHit(uint32_t address) {
++    const uint32_t index = (address - 0x80000000u) >> 2;
++    if (index < g_coverBits.size() * 64) g_coverBits[index >> 6] |= uint64_t(1) << (index & 63);
++}
++
+ void Untrace(uint32_t address) {  // 0 = all
+     for (int i = 0; i < kMaxTraced; ++i)
+         if (address == 0 || g_traced[i].load() == address) g_traced[i] = 0;
+@@ -199,7 +211,7 @@ void Run(const Command& c) {
+     const auto& a = c.args;
+     if (c.name == "help") {
+         Log("commands: state | peek ADDR N | poke ADDR HEX | watch ADDR N [NAME] | unwatch ADDR | date | "
+-            "goto-date MM-DD | dump NAME | trace ADDR... | trace-group NAME | untrace ADDR|all | trace-stats");
++            "goto-date MM-DD | dump NAME | savestate [N] | loadstate [N] | cover on|off|dump NAME | trace ADDR... | trace-group NAME | untrace ADDR|all | trace-stats");
+     } else if (c.name == "state") {
+         LogState("state");
+     } else if (c.name == "peek" && a.size() == 2) {
+@@ -240,6 +252,34 @@ void Run(const Command& c) {
+         if (a[0] != "all" && !ParseHex32(a[0], addr)) return Log("untrace: ADDR or all");
+         Untrace(addr);
+         Log("untrace %s", a[0].c_str());
++    } else if (c.name == "cover" && !a.empty()) {
++        if (a[0] == "on") {
++            g_coverBits.assign((0x01000000u >> 2) / 64, 0);
++            g_coverOn = true;
++            for (int i = 0; i < 65536; ++i) FilterByte(uint32_t(i) << 2) = 1;
++            Log("cover on");
++        } else if (a[0] == "off") {
++            g_coverOn = false;
++            for (int i = 0; i < 65536; ++i) FilterByte(uint32_t(i) << 2) = 0;
++            RebuildFilter();
++            Log("cover off");
++        } else if (a[0] == "dump" && a.size() == 2) {
++            std::filesystem::path file = Dir() / a[1];
++            file += ".cover";
++            std::ofstream out(file);
++            size_t count = 0;
++            for (size_t w = 0; w < g_coverBits.size(); ++w)
++                for (int b = 0; b < 64; ++b)
++                    if (g_coverBits[w] >> b & 1) {
++                        char line[16];
++                        std::snprintf(line, sizeof(line), "%08X\n", 0x80000000u + uint32_t((w * 64 + b) << 2));
++                        out << line;
++                        ++count;
++                    }
++            Log("cover dump %s: %zu functions", file.string().c_str(), count);
++        } else {
++            Log("cover on | off | dump NAME");
++        }
+     } else if (c.name == "trace-stats") {
+         for (int i = 0; i < kMaxTraced; ++i)
+             if (const uint32_t addr = g_traced[i].load()) Log("trace-stats %08X: %llu calls", addr, (unsigned long long)g_traceHits[i].load());
+@@ -253,6 +293,10 @@ void Run(const Command& c) {
+         Memory::Write16(state + 4, uint16_t(*day));
+         Memory::Write16(state + 6, uint16_t(*day > 0 ? *day - 1 : 0));
+         Log("goto-date %s", DateText(Date()).c_str());
++    } else if ((c.name == "savestate" || c.name == "loadstate") && a.size() <= 1) {
++        const int slot = a.empty() ? 0 : std::atoi(a[0].c_str());
++        c.name == "savestate" ? save_state::RequestSave(slot) : save_state::RequestLoad(slot);
++        Log("%s %d requested (runs at the next frame's copy)", c.name.c_str(), slot);
+     } else if (c.name == "dump" && a.size() == 1) {
+         const std::filesystem::path base = Dir() / a[0];
+         for (auto [ext, addr, size] : {std::tuple{".mem1", 0x80000000u, 0x01800000u}, std::tuple{".mem2", 0x90000000u, 0x08000000u}})
+@@ -371,6 +415,7 @@ uint8_t& FilterByte(uint32_t address) { return g_wiicompiled_trace_bits[(address
+ 
+ extern "C" void WiicompiledTraceEnter(uint32_t address, CpuContext* ctx) {
+     using namespace debug_console;
++    if (g_coverOn) CoverHit(address);
+     const int slot = TracedSlot(address);
+     if (slot < 0) return;  // another function sharing the filter byte
+     const uint64_t n = ++g_traceHits[slot];
+diff --git a/runtime/src/hle/os/os_interrupt.cpp b/runtime/src/hle/os/os_interrupt.cpp
+index a151fd6..64fa7d1 100644
+--- a/runtime/src/hle/os/os_interrupt.cpp
++++ b/runtime/src/hle/os/os_interrupt.cpp
+@@ -1,5 +1,6 @@
+ // Interrupt masking/dispatch plus the EXI/IPC hardware stubs that hang off it.
+ 
++#include "save_state.h"
+ #include <atomic>
+ #include <cstdint>
+ #include <cstdio>
+@@ -22,6 +23,21 @@ std::atomic<bool> g_interrupts_enabled{true};
+ std::atomic<uint32_t> g_interrupt_mask{0};
+ } // namespace OsHleInternal
+ 
++// Save states (save_state.h): the guest interrupt-enable bit and mask, kept only here.
++namespace {
++const bool g_interruptSaveStateRegistered = [] {
++    save_state::Register("interrupts", [] {
++        const bool enabled = OsHleInternal::g_interrupts_enabled.load();
++        const uint32_t mask = OsHleInternal::g_interrupt_mask.load();
++        return save_state::Restore([enabled, mask] {
++            OsHleInternal::g_interrupts_enabled.store(enabled);
++            OsHleInternal::g_interrupt_mask.store(mask);
++        });
++    });
++    return true;
++}();
++}  // namespace
++
+ namespace {
+ std::once_flag interrupt_init_log_once;
+ std::once_flag exception_init_log_once;
+diff --git a/runtime/src/hle/os/os_sleep.cpp b/runtime/src/hle/os/os_sleep.cpp
+index b155a20..4459505 100644
+--- a/runtime/src/hle/os/os_sleep.cpp
++++ b/runtime/src/hle/os/os_sleep.cpp
+@@ -1,5 +1,7 @@
+ ﻿// OSSleepTicks / OSSleepThread parking plus the host-side sleep-timer table.
+ 
++#include "save_state.h"
++#include <array>
+ #include <algorithm>
+ #include <atomic>
+ #include <chrono>
+@@ -108,6 +110,40 @@ bool DebugSleepTimerInfo(uint32_t threadPtr, double& msUntilDue, bool& parkOutst
+     return false;
+ }
+ 
++// Save states (save_state.h): the guest time base, the wake timers as time left, and the parks.
++namespace {
++const bool g_saveStateRegistered = [] {
++    save_state::Register("os-sleep", [] {
++        using Clock = std::chrono::steady_clock;
++        const auto now = Clock::now();
++        std::vector<std::pair<uint32_t, Clock::duration>> timers;
++        {
++            std::lock_guard<std::mutex> lock(OsHleInternal::gSleepTimerMutex);
++            for (const auto& entry : OsHleInternal::gSleepTimers) timers.push_back({entry.threadPtr, entry.deadline - now});
++        }
++        std::unordered_set<uint32_t> parks;
++        {
++            std::lock_guard<std::mutex> lock(OsHleInternal::gOutstandingParkMutex);
++            parks = OsHleInternal::gOutstandingParks;
++        }
++        const uint64_t timeBase = PPC_GetTimeBase();
++        return save_state::Restore([timers, parks, timeBase] {
++            PPC_SetTimeBase(timeBase);
++            const auto now = Clock::now();
++            {
++                std::lock_guard<std::mutex> lock(OsHleInternal::gSleepTimerMutex);
++                OsHleInternal::gSleepTimers.clear();
++                for (const auto& [thread, left] : timers) OsHleInternal::gSleepTimers.push_back({thread, now + left});
++                OsHleInternal::RefreshEarliestSleepDeadline();
++            }
++            std::lock_guard<std::mutex> lock(OsHleInternal::gOutstandingParkMutex);
++            OsHleInternal::gOutstandingParks = parks;
++        });
++    });
++    return true;
++}();
++}  // namespace
++
+ void ScheduleSleepTimer(uint32_t threadPtr, uint64_t ticks)
+ {
+     using Clock = std::chrono::steady_clock;
+@@ -247,6 +283,11 @@ bool ProcessSleepTimers(CpuContext* cpu)
+         static std::mutex strandMutex;
+         static std::unordered_map<uint32_t, Clock::time_point> strandFirstSeen;
+ 
++        // The threads to heal end up in a fixed array: resuming one can switch fibers away from here,
++        // and a save state taken then must not find live heap blocks on this stack.
++        std::array<uint32_t, 64> heal{};
++        size_t healCount = 0;
++        {
+         std::vector<uint32_t> outstanding;
+         {
+             std::lock_guard<std::mutex> lock(gOutstandingParkMutex);
+@@ -301,6 +342,11 @@ bool ProcessSleepTimers(CpuContext* cpu)
+             }
+         }
+         for (const uint32_t threadPtr : toHeal) {
++            if (healCount < heal.size()) heal[healCount++] = threadPtr;
++        }
++        }
++        for (size_t i = 0; i < healCount; ++i) {
++            const uint32_t threadPtr = heal[i];
+             RT_LOG(RT_TAG_OS) << "reconciler: thread 0x" << std::hex << threadPtr
+                       << std::dec << " park-shaped with no pending wake timer for 100ms; "
+                       << "resuming lost sleeper" << std::endl;
+diff --git a/runtime/src/hle/storage/nand_fs.cpp b/runtime/src/hle/storage/nand_fs.cpp
+index 99a7e12..f7bef23 100644
+--- a/runtime/src/hle/storage/nand_fs.cpp
++++ b/runtime/src/hle/storage/nand_fs.cpp
+@@ -1,6 +1,7 @@
+ // NAND/ISFS HLE: redirects Wii NAND paths (e.g. /title/00010004/524d4350/data/rksys.dat) to
+ // <nand_root>\title\00010004\524d4350\data\rksys.dat on the host.
+ 
++#include "save_state.h"
+ #include "nand_internal.h"
+ 
+ #include "isa/big_endian.h"
+@@ -514,3 +515,14 @@ NandFileExtent NandProbeFileExtent(FILE* file) {
+     std::fseek(file, extent.position, SEEK_SET);
+     return extent;
+ }
++
++// Save states (save_state.h): an open file cannot be put back, so a save waits until none is.
++namespace {
++const bool g_nandSaveStateCheck = [] {
++    save_state::RegisterCheck([]() -> const char* {
++        std::lock_guard<std::mutex> lock(g_fdMutex);
++        return g_fileHandles.empty() ? nullptr : "the game has a save file open";
++    });
++    return true;
++}();
++}  // namespace
+diff --git a/runtime/src/hle/vi.cpp b/runtime/src/hle/vi.cpp
+index a8152bd..1c0b8e5 100644
+--- a/runtime/src/hle/vi.cpp
++++ b/runtime/src/hle/vi.cpp
+@@ -1,3 +1,4 @@
++#include "save_state.h"
+ #include "hle_stubs.h"
+ #include "memory.h"
+ #include "abi_bridge.h"
+@@ -536,6 +537,28 @@ uint32_t s_lastPacedRetraceCount = ~0u;
+ // comment at the stamping site). Producer-thread only, like the memo above.
+ uint64_t s_lastPresentAnchorNanos = 0;
+ 
++// Save states (save_state.h): the VI registers and pending values as saved; the retrace timing stays
++// live (its clock and the present anchors only move forward).
++namespace {
++const bool g_viSaveStateRegistered = [] {
++    save_state::Register("vi", [] {
++        ViState saved;
++        {
++            std::lock_guard<std::mutex> lock(g_viMutex);
++            saved = g_vi;
++        }
++        return save_state::Restore([saved] {
++            std::lock_guard<std::mutex> lock(g_viMutex);
++            ViState restored = saved;
++            restored.lastRetrace = g_vi.lastRetrace;
++            g_vi = restored;
++            s_lastPacedRetraceCount = ~0u;
++        });
++    });
++    return true;
++}();
++}  // namespace
++
+ // Sleeps to the same VI retrace boundary VIWaitForRetrace targets, servicing alarms every 1 ms so audio
+ // DMA and timers keep running, then delivers that retrace so guest logic starts exactly on the grid.
+ void PaceToRetraceBoundary(Clock::time_point deadline) {
+diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
+index 11ae51b..683fa2d 100644
+--- a/runtime/src/launcher.cpp
++++ b/runtime/src/launcher.cpp
+@@ -1226,6 +1226,13 @@ Result Run(int argc, char** argv) {
+                           Tr("Muestra esta pantalla al abrir el juego. Se puede volver a activar en F10.",
+                              "Shows this screen when the game opens. It can be switched back on with F10."), YesNo(), 1,
+                           false};
++    Option developer{Tr("MODO DESARROLLADOR", "DEVELOPER MODE"),
++                     Tr("Herramientas para probar: el menú Developer de F10 y los estados guardados "
++                        "(F5 guarda, F7 carga, F6 cambia de ranura). Un estado solo dura mientras el juego "
++                        "esté abierto.",
++                        "Testing tools: the F10 Developer menu and save states (F5 saves, F7 loads, F6 picks "
++                        "the slot). A state only lasts while the game stays open."),
++                     YesNo(), RuntimeConfigFile::DeveloperMode(false) ? 1 : 0, false};
+ 
+     // MEJORAS: what the Wii game does not have (how it plays, what it offers). Each one starts as on the
+     // Wii; the ones still being tried by players are tagged experimental.
+@@ -1463,7 +1470,7 @@ Result Run(int argc, char** argv) {
+         {"VIDEO", {api, quality, display, resolution, fsr, filtering, mipmaps, msaa, aspect, fill, interpolation, fps, shadows, crowd, playFov, reflections}},
+         {"AUDIO", {volume, mute}},
+         {Tr("CONTROLES", "CONTROLS"), {wiimote}},
+-        {Tr("INTERFAZ", "INTERFACE"), {launcherOption, language}},
++        {Tr("INTERFAZ", "INTERFACE"), {launcherOption, language, developer}},
+         {Tr("MEJORAS", "ENHANCEMENTS"), {seasons, universalDh, modernLeagues, modernPostseason, arrangeMarks, twoWay, successTeams}},
+     };
+     tabs.push_back(std::move(modsTab));
+@@ -1602,6 +1609,7 @@ Result Run(int argc, char** argv) {
+         if (label == mute.label) RuntimeConfigFile::SetAudioMuted(o.value != 0);
+         if (label == wiimote.label) RuntimeConfigFile::SetWiiRemotesEnabled(o.value != 0);
+         if (label == launcherOption.label) RuntimeConfigFile::SetLauncherOnStartup(o.value != 0);
++        if (label == developer.label) RuntimeConfigFile::SetDeveloperMode(o.value != 0);
+         if (label == seasons.label) RuntimeConfigFile::SetMaxSeasons(o.value == 1 ? 20 : o.value == 2 ? 0 : 10);
+         if (label == universalDh.label) RuntimeConfigFile::SetUniversalDh(o.value != 0);
+         if (label == modernLeagues.label) RuntimeConfigFile::SetModernLeagues(o.value != 0);
+@@ -1698,8 +1706,8 @@ Result Run(int argc, char** argv) {
+ 
+     const std::array<const char*, 3> kMenu{Tr("JUGAR", "PLAY"), Tr("AJUSTES", "SETTINGS"), Tr("SALIR", "EXIT")};
+     int menu = 0;
+-    int tab = page && std::strcmp(page, "controls") == 0 ? 2 : page && std::strcmp(page, "enhancements") == 0 ? 4 : toolsPage ? kModsTab + 1 : modsOnly ? kModsTab : 0;
+-    if (tab == 2 || tab == 4) settingsOpen = true;  // =controls, =enhancements (MEJORAS)
++    int tab = page && std::strcmp(page, "controls") == 0 ? 2 : page && std::strcmp(page, "interface") == 0 ? 3 : page && std::strcmp(page, "enhancements") == 0 ? 4 : toolsPage ? kModsTab + 1 : modsOnly ? kModsTab : 0;
++    if (tab == 2 || tab == 3 || tab == 4) settingsOpen = true;  // =controls, =interface, =enhancements (MEJORAS)
+     int row = 0;
+     // Long lists use the rows that fit at the current size; page controls stay
+     // below the scrollable list. Q/E and L1/R1 switch settings categories.
+diff --git a/runtime/src/ppc_helpers.cpp b/runtime/src/ppc_helpers.cpp
+index 488f943..9ef9d27 100644
+--- a/runtime/src/ppc_helpers.cpp
++++ b/runtime/src/ppc_helpers.cpp
+@@ -6,6 +6,7 @@
+ #include "runtime_log.h"
+ #include "timebase_contract.h"
+ 
++#include <atomic>
+ #include <array>
+ #include <bitset>
+ #include <chrono>
+@@ -43,12 +44,16 @@ std::array<uint32_t, 2048> g_sprShadow{};
+ uint32_t g_reservationAddr = 0;
+ bool g_hasReservation = false;
+ const auto g_timeBaseStart = std::chrono::steady_clock::now();
++// Ticks added to the real-time count: a loaded save state sets it so guest time continues from the
++// state's moment (PPC_SetTimeBase) instead of jumping by the real time since the save.
++std::atomic<int64_t> g_timeBaseOffset{0};
+ 
+ uint64_t GetTimeBase() {
+     const auto elapsed = std::chrono::steady_clock::now() - g_timeBaseStart;
+     const auto nanoseconds =
+         std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+-    return TimeBaseContract::NanosecondsToTicks(static_cast<uint64_t>(nanoseconds));
++    return TimeBaseContract::NanosecondsToTicks(static_cast<uint64_t>(nanoseconds)) +
++           static_cast<uint64_t>(g_timeBaseOffset.load(std::memory_order_relaxed));
+ }
+ 
+ constexpr uint32_t kFpscrFx = 1u << 31;
+@@ -408,6 +413,16 @@ extern "C" uint32_t PPC_Mftbu()
+     return static_cast<uint32_t>(GetTimeBase() >> 32);
+ }
+ 
++extern "C" uint64_t PPC_GetTimeBase()
++{
++    return GetTimeBase();
++}
++
++extern "C" void PPC_SetTimeBase(uint64_t ticks)
++{
++    g_timeBaseOffset.fetch_add(static_cast<int64_t>(ticks - GetTimeBase()), std::memory_order_relaxed);
++}
++
+ extern "C" uint32_t OSSystemCall()
+ {
+     return 0;
+diff --git a/runtime/src/save_state.cpp b/runtime/src/save_state.cpp
+new file mode 100644
+index 0000000..640beec
+--- /dev/null
++++ b/runtime/src/save_state.cpp
+@@ -0,0 +1,389 @@
++// In-session save states (save_state.h).
++#include "save_state.h"
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <ctime>
++#include <cstring>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <vector>
++
++#include <aurora/aurora.h>
++#include <imgui.h>
++
++#include "abi_bridge.h"
++#include "hle/audio/ax_dsp.h"
++#include "fiber_manager.h"
++#include "gx_guest_write.h"
++#include "memory.h"
++#include "runtime_config.h"
++
++#if defined(_WIN32)
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#endif
++
++extern "C" void GxNotifyGuestRamDmaWrite(uint32_t addr, uint32_t size);
++
++namespace save_state {
++namespace {
++
++using Clock = std::chrono::steady_clock;
++constexpr int kSlots = 3;
++
++struct Module {
++    const char* name;
++    Capture capture;
++};
++
++std::vector<Module>& Modules() {
++    static std::vector<Module> modules;
++    return modules;
++}
++
++std::vector<Check>& Checks() {
++    static std::vector<Check> checks;
++    return checks;
++}
++
++// Guest memory besides MEM1/MEM2 that the game can write: the Kamek overlay area and the locked cache.
++struct Extra {
++    uint32_t address, size;
++};
++constexpr Extra kExtras[] = {{0x81800000u, 0x00200000u}, {0xE0000000u, 0x00101000u}};
++
++std::mutex g_noticeMutex;
++std::string g_notice;
++Clock::time_point g_noticeUntil;
++
++void Notice(const std::string& text) {
++    std::fprintf(stderr, "[savestate] %s\n", text.c_str());
++    std::lock_guard<std::mutex> lock(g_noticeMutex);
++    g_notice = text;
++    g_noticeUntil = Clock::now() + std::chrono::seconds(3);
++}
++
++enum class Op : int { None = 0, Save = 1, Load = 2 };
++std::atomic<int> g_request{0};  // op | slot << 4
++std::atomic<int> g_slot{1};
++Clock::time_point g_jobStart;
++
++#if defined(_WIN32)
++
++// A guest fiber's host side: its FIBER block (saved registers and stack bounds) and its stack.
++struct HostFiber {
++    void* handle = nullptr;
++    std::vector<uint8_t> block;
++    uintptr_t stackLow = 0;  // committed part: [StackLimit, StackBase)
++    std::vector<uint8_t> stack;
++};
++
++struct Slot {
++    std::vector<uint8_t> mem1, mem2;
++    std::vector<std::vector<uint8_t>> extras;
++    std::vector<HostFiber> fibers;
++    Fiber::GuestFiberManager::SavedState table;
++    CpuContext cpu{};
++    void* caller = nullptr;  // the fiber that saved: loading wakes it inside its safe point
++    std::vector<Restore> modules;
++    Clock::time_point when;
++    std::time_t savedAt = 0;  // wall clock, for the F10 menu
++};
++
++std::array<std::unique_ptr<Slot>, kSlots> g_slots;
++
++// FIBER starts like NT_TIB: FiberData, ExceptionList, StackBase, StackLimit, DeallocationStack.
++struct FiberHead {
++    void* fiberData;
++    void* exceptionList;
++    void* stackBase;
++    void* stackLimit;
++    void* deallocationStack;
++};
++
++bool StackOf(void* handle, uintptr_t& low, uintptr_t& high, std::string& why) {
++    const auto* head = static_cast<const FiberHead*>(handle);
++    low = reinterpret_cast<uintptr_t>(head->stackLimit);
++    high = reinterpret_cast<uintptr_t>(head->stackBase);
++    if (low == 0 || high <= low || (low & 0xFFF) != 0 || (high & 0xFFF) != 0 || high - low > (64u << 20)) {
++        why = "fiber stack bounds look wrong";
++        return false;
++    }
++    MEMORY_BASIC_INFORMATION lowInfo{}, highInfo{};
++    if (!VirtualQuery(reinterpret_cast<void*>(low), &lowInfo, sizeof(lowInfo)) ||
++        !VirtualQuery(reinterpret_cast<void*>(high - 1), &highInfo, sizeof(highInfo)) ||
++        lowInfo.State != MEM_COMMIT || lowInfo.AllocationBase != highInfo.AllocationBase ||
++        lowInfo.AllocationBase != head->deallocationStack) {
++        why = "fiber stack is not where its FIBER block says";
++        return false;
++    }
++    return true;
++}
++
++bool CopyFiber(void* handle, HostFiber& out, std::string& why) {
++    const SIZE_T size = HeapSize(GetProcessHeap(), 0, handle);
++    if (size == static_cast<SIZE_T>(-1) || size < sizeof(FiberHead) || size > 0x4000) {
++        why = "FIBER block size unknown";
++        return false;
++    }
++    uintptr_t low = 0, high = 0;
++    if (!StackOf(handle, low, high, why)) return false;
++    out.handle = handle;
++    out.block.assign(static_cast<uint8_t*>(handle), static_cast<uint8_t*>(handle) + size);
++    out.stackLow = low;
++    out.stack.assign(reinterpret_cast<uint8_t*>(low), reinterpret_cast<uint8_t*>(high));
++    return true;
++}
++
++uint8_t* Guest(uint32_t address, size_t size) {
++    return static_cast<uint8_t*>(Memory::GetPointer(address, static_cast<uint32_t>(size)));
++}
++
++struct Job {
++    Op op = Op::None;
++    int slot = 0;
++    void* caller = nullptr;
++    void* resume = nullptr;  // where the save-state fiber goes back to
++};
++Job g_job;
++void* g_snapshotFiber = nullptr;
++bool g_justLoaded = false;
++std::string g_jobResult;
++
++void DoSave(Job& job) {
++    auto slot = std::make_unique<Slot>();
++    std::string why;
++    for (void* handle : Fiber::GuestFiberManager::LiveHostContexts()) {
++        HostFiber fiber;
++        if (!CopyFiber(handle, fiber, why)) {
++            g_jobResult = "save failed: " + why;
++            return;
++        }
++        slot->fibers.push_back(std::move(fiber));
++    }
++    const bool hasCaller = std::any_of(slot->fibers.begin(), slot->fibers.end(),
++                                       [&](const HostFiber& f) { return f.handle == job.caller; });
++    if (!hasCaller) {
++        g_jobResult = "save failed: the saving thread is not a guest fiber";
++        return;
++    }
++    uint8_t* mem1 = Guest(Memory::kMem1CachedBase, Memory::kMem1Size);
++    uint8_t* mem2 = Guest(Memory::kMem2CachedBase, Memory::kMem2Size);
++    if (!mem1 || !mem2) {
++        g_jobResult = "save failed: guest memory not mapped";
++        return;
++    }
++    slot->mem1.assign(mem1, mem1 + Memory::kMem1Size);
++    slot->mem2.assign(mem2, mem2 + Memory::kMem2Size);
++    for (const Extra& extra : kExtras) {
++        uint8_t* p = Memory::Contains(extra.address, extra.size) ? Guest(extra.address, extra.size) : nullptr;
++        slot->extras.push_back(p ? std::vector<uint8_t>(p, p + extra.size) : std::vector<uint8_t>{});
++    }
++    slot->table = Fiber::GuestFiberManager::SaveState();
++    slot->cpu = GetPersistentCpuContext();
++    slot->caller = job.caller;
++    for (const Module& module : Modules()) slot->modules.push_back(module.capture());
++    slot->when = Clock::now();
++    slot->savedAt = std::time(nullptr);
++    size_t stackBytes = 0;
++    for (const HostFiber& f : slot->fibers) stackBytes += f.stack.size();
++    g_jobResult = "saved slot " + std::to_string(job.slot) + " (" + std::to_string(slot->fibers.size()) +
++                  " threads, " + std::to_string(stackBytes / 1024) + " KB of host stacks)";
++    g_slots[static_cast<size_t>(job.slot - 1)] = std::move(slot);
++}
++
++bool DoLoad(Job& job) {
++    const Slot* slot = g_slots[static_cast<size_t>(job.slot - 1)].get();
++    if (!slot) {
++        g_jobResult = "slot " + std::to_string(job.slot) + " is empty";
++        return false;
++    }
++    // Every thread of the state must still have the same host fiber (a thread that ended since is gone).
++    const std::vector<void*> live = Fiber::GuestFiberManager::LiveHostContexts();
++    for (const HostFiber& f : slot->fibers) {
++        if (std::find(live.begin(), live.end(), f.handle) == live.end() ||
++            HeapSize(GetProcessHeap(), 0, f.handle) != f.block.size()) {
++            g_jobResult = "slot " + std::to_string(job.slot) + " no longer matches the game's threads (save again)";
++            return false;
++        }
++        MEMORY_BASIC_INFORMATION info{};
++        if (!VirtualQuery(reinterpret_cast<void*>(f.stackLow), &info, sizeof(info)) || info.State != MEM_COMMIT) {
++            g_jobResult = "load failed: a thread's stack shrank";
++            return false;
++        }
++    }
++    std::memcpy(Guest(Memory::kMem1CachedBase, Memory::kMem1Size), slot->mem1.data(), slot->mem1.size());
++    std::memcpy(Guest(Memory::kMem2CachedBase, Memory::kMem2Size), slot->mem2.data(), slot->mem2.size());
++    for (size_t i = 0; i < slot->extras.size() && i < std::size(kExtras); ++i) {
++        if (!slot->extras[i].empty() && Memory::Contains(kExtras[i].address, kExtras[i].size))
++            std::memcpy(Guest(kExtras[i].address, kExtras[i].size), slot->extras[i].data(), slot->extras[i].size());
++    }
++    for (const HostFiber& f : slot->fibers) {
++        std::memcpy(f.handle, f.block.data(), f.block.size());
++        std::memcpy(reinterpret_cast<void*>(f.stackLow), f.stack.data(), f.stack.size());
++    }
++    Fiber::GuestFiberManager::RestoreState(slot->table);
++    GetPersistentCpuContext() = slot->cpu;
++    for (const Restore& restore : slot->modules) restore();
++    job.resume = slot->caller;
++    g_jobResult = "loaded slot " + std::to_string(job.slot);
++    return true;
++}
++
++void CALLBACK SnapshotFiber(void*) {
++    for (;;) {
++        g_job.resume = g_job.caller;
++        if (g_job.op == Op::Save) {
++            DoSave(g_job);
++        } else if (g_job.op == Op::Load) {
++            g_justLoaded = DoLoad(g_job);
++        }
++        SwitchToFiber(g_job.resume);
++    }
++}
++
++#endif
++
++}  // namespace
++
++void Register(const char* name, Capture capture) { Modules().push_back({name, std::move(capture)}); }
++void RegisterCheck(Check check) { Checks().push_back(std::move(check)); }
++
++bool Enabled() {
++    static const bool debugConsole = [] {
++        const char* debug = std::getenv("MLBPP_DEBUG");
++        return debug && *debug && *debug != '0';
++    }();
++    return debugConsole || RuntimeConfigFile::DeveloperMode(false);  // the launcher can change it live
++}
++
++void RequestSave(int slot) {
++    if (Enabled()) g_request.store(static_cast<int>(Op::Save) | (slot << 4));
++}
++void RequestLoad(int slot) {
++    if (Enabled()) g_request.store(static_cast<int>(Op::Load) | (slot << 4));
++}
++
++void NextSlot() {
++    if (!Enabled()) return;
++    const int slot = g_slot.load() % kSlots + 1;
++    g_slot.store(slot);
++    Notice("save state slot " + std::to_string(slot));
++}
++
++void AtSafePoint() {
++    const int request = g_request.exchange(0);
++    if (request == 0) return;
++    int slot = request >> 4;
++    if (slot <= 0) slot = g_slot.load();
++    if (slot > kSlots) return Notice("save state slots are 1-" + std::to_string(kSlots));
++    const Op op = static_cast<Op>(request & 0xF);
++    if (op == Op::Save) {
++        // Wait (about 5 s at most) for a frame where nothing makes saving unsafe.
++        static int waited = 0;
++        for (const Check& check : Checks()) {
++            if (const char* why = check()) {
++                if (++waited < 300) {
++                    int expected = 0;
++                    g_request.compare_exchange_strong(expected, request);
++                    if (waited == 1) Notice(std::string("save waits: ") + why);
++                } else {
++                    waited = 0;
++                    Notice(std::string("save cancelled: ") + why);
++                }
++                return;
++            }
++        }
++        waited = 0;
++    }
++#if defined(_WIN32)
++    if (!g_snapshotFiber) g_snapshotFiber = CreateFiber(256 * 1024, SnapshotFiber, nullptr);
++    if (!g_snapshotFiber) return Notice("save state: no host fiber");
++    // Nothing else may touch guest memory while it is copied: the AX mix worker and pending EFB readbacks.
++    AxDspHle::JoinMixWorker();
++    aurora_flush_efb_copies_to_ram();
++    g_job = Job{op, slot, GetCurrentFiber(), nullptr};
++    g_jobResult.clear();
++    g_jobStart = Clock::now();
++    SwitchToFiber(g_snapshotFiber);
++    // Back on the saving fiber: after a save or a refused load, or woken from the save's own switch
++    // after a load (then everything above this frame is the saved game again).
++    if (g_justLoaded) {
++        g_justLoaded = false;
++        // Every GX cache keyed by guest memory (textures, display lists) digests it again.
++        GxNotifyGuestRamDmaWrite(Memory::kMem1CachedBase, static_cast<uint32_t>(Memory::kMem1Size));
++        GxNotifyGuestRamDmaWrite(Memory::kMem2CachedBase, static_cast<uint32_t>(Memory::kMem2Size));
++        GxGuestWrite::NotifyWrite(Memory::kMem1CachedBase, static_cast<uint32_t>(Memory::kMem1Size));
++        GxGuestWrite::NotifyWrite(Memory::kMem2CachedBase, static_cast<uint32_t>(Memory::kMem2Size));
++        Memory::ClearDeferredReads();
++        AxDspHle::InitAram();  // the mixer's cached sample window points at the old bytes
++        MkwApplyHostNiMode(GetPersistentCpuContext().fpscr);
++    }
++    // (A global: after a load this frame's locals are the save's.)
++    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - g_jobStart).count();
++    Notice(g_jobResult + " in " + std::to_string(ms) + " ms");
++#else
++    Notice("save states need Windows for now");
++#endif
++}
++
++void DrawMenu() {
++#if defined(_WIN32)
++    const int current = g_slot.load();
++    ImGui::TextDisabled("Save states (kept until the game closes)");
++    for (int i = 1; i <= kSlots; ++i) {
++        const Slot* slot = g_slots[static_cast<size_t>(i - 1)].get();
++        char label[96];
++        if (slot) {
++            std::tm local{};
++            localtime_s(&local, &slot->savedAt);
++            std::snprintf(label, sizeof(label), "Slot %d: saved %02d:%02d:%02d", i, local.tm_hour, local.tm_min, local.tm_sec);
++        } else {
++            std::snprintf(label, sizeof(label), "Slot %d: empty", i);
++        }
++        if (ImGui::MenuItem(label, i == current ? "F6" : nullptr, i == current)) g_slot.store(i);
++    }
++    ImGui::Separator();
++    const std::string save = "Save to slot " + std::to_string(current);
++    const std::string load = "Load slot " + std::to_string(current);
++    if (ImGui::MenuItem(save.c_str(), "F5")) RequestSave(current);
++    if (ImGui::MenuItem(load.c_str(), "F7", false, g_slots[static_cast<size_t>(current - 1)] != nullptr)) RequestLoad(current);
++    bool any = false;
++    for (const auto& slot : g_slots) any = any || slot != nullptr;
++    if (ImGui::MenuItem("Clear all slots (frees memory)", nullptr, false, any)) {
++        for (auto& slot : g_slots) slot.reset();
++        Notice("save state slots cleared");
++    }
++#else
++    ImGui::TextDisabled("Save states need Windows for now");
++#endif
++}
++
++void DrawNotice() {
++    std::string text;
++    {
++        std::lock_guard<std::mutex> lock(g_noticeMutex);
++        if (g_notice.empty() || Clock::now() > g_noticeUntil) return;
++        text = g_notice;
++    }
++    ImDrawList* draw = ImGui::GetForegroundDrawList();
++    const ImVec2 pos(24.0f, 24.0f);
++    const ImVec2 size = ImGui::CalcTextSize(text.c_str());
++    draw->AddRectFilled(ImVec2(pos.x - 10, pos.y - 6), ImVec2(pos.x + size.x + 10, pos.y + size.y + 6),
++                        IM_COL32(0, 0, 0, 190), 6.0f);
++    draw->AddText(pos, IM_COL32(255, 255, 255, 255), text.c_str());
++}
++
++}  // namespace save_state
+diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
+index 386b45b..cc57465 100644
+--- a/runtime/src/settings_overlay.cpp
++++ b/runtime/src/settings_overlay.cpp
+@@ -2,6 +2,7 @@
+ #include "match_benchmark.h"
+ #include "stadium_viewer.h"
+ #include "debug_console.h"
++#include "save_state.h"
+ #include "season_probe.h"
+ #include "player_password.h"
+ #include "season_cap.h"
+@@ -1516,6 +1517,11 @@ void DrawTopBar() {
+         ImGui::EndMenu();
+     }
+ 
++    if (save_state::Enabled() && ImGui::BeginMenu("Developer")) {
++        save_state::DrawMenu();
++        ImGui::EndMenu();
++    }
++
+     const ImGuiStyle& style = ImGui::GetStyle();
+     const float hideWidth = ImGui::CalcTextSize("Hide (F10)").x + style.FramePadding.x * 2.0f;
+     const float exitWidth = ImGui::CalcTextSize("X").x + style.FramePadding.x * 2.0f;
+@@ -1662,6 +1668,10 @@ void HandleEvents(const AuroraEvent* events) noexcept {
+             CompleteRebind(g_rebind.kind == RebindKind::Controller ? PAD_NATIVE_BUTTON_DISABLED
+                                                                   : static_cast<uint32_t>(PAD_KEY_INVALID));
+         }
++        // Save states (save_state.h): F5 saves, F7 loads, F6 picks the slot.
++        if (!g_rebind.active && IsToggleKey(ev->sdl, SDL_SCANCODE_F5)) save_state::RequestSave(0);
++        if (!g_rebind.active && IsToggleKey(ev->sdl, SDL_SCANCODE_F7)) save_state::RequestLoad(0);
++        if (!g_rebind.active && IsToggleKey(ev->sdl, SDL_SCANCODE_F6)) save_state::NextSlot();
+         if (!g_rebind.active && IsToggleKey(ev->sdl, SDL_SCANCODE_F10)) {
+             SetTopBarVisible(!g_topBarVisible);
+             ApplyInputBlockState();
+@@ -1720,6 +1730,7 @@ void Draw() noexcept {
+     season_cap::OnHostFrame();
+     player_password::OnHostFrame();
+     two_way::OnHostFrame();
++    save_state::DrawNotice();
+     // Also drive the Wii Remote rescan from here: PADRead runs it too, but this
+     // runs once per presented frame whatever the game is doing (e.g. sitting in
+     // its "communications interrupted" prompt without polling pads). Same guest

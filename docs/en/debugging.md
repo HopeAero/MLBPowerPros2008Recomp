@@ -22,6 +22,7 @@ Off by default. Turn it on with the environment variable `MLBPP_DEBUG=1` when st
 | `trace ADDR...` | traces those functions: each entry with r3–r7 and LR (the first 40, then 1 in 1000) |
 | `trace-group NAME` | traces a group from `debug\groups.txt` (template in `tools/debug/groups.txt`) |
 | `untrace ADDR` / `untrace all` | removes traces |
+| `cover on` / `cover off` / `cover dump NAME` | coverage: with `on`, every translated function that runs sets its bit (all of them, not just 256); `dump` writes `debug\NAME.cover`, one address per line. Comparing two runs tells which functions only run in one (that is how the draft was found) |
 | `trace-stats` | calls counted per traced function |
 
 Also, every **scene change** is logged (`scene A -> B`, with the date), no command needed.
@@ -55,6 +56,14 @@ Read with `state` (12/8/2026): 212 season menu, 213 start-of-month talk, 214 not
 ## Example: the 7/14/2026 hang
 
 A tester's save (White Sox, 2022, simmed to 2026). With the console: roll it to 2026, at the menu `goto-date 07-12`, `watch <state+4> 2 day`, and on the calendar "Skip to the end of 7/16". The log shows each simulated day (`00C1 -> 00C2 … -> 00C6`, scene 240) and then 7/22 to 7/29, past the 7/21 All-Star Game. **It did not get stuck here**; the 2026 schedule is rebuilt each new season, so theirs may differ. Their save from right before the hang is still needed.
+
+## Save states
+
+Like an emulator's, within one session (patch `wiicompiled-save-states`, `src/save_state.cpp`): **F5** saves, **F7** loads and **F6** picks the slot (1-3). In the console: `savestate [N]` and `loadstate [N]`. On with **SETTINGS > INTERFACE > DEVELOPER MODE** in the launcher (`[debug] developer_mode = true`) or with the debug console (`MLBPP_DEBUG`); otherwise the keys do nothing, so a player cannot load a state by accident. With it on, the F10 bar has a **Developer** menu with the three slots (empty or the time it was saved; a click picks it), save, load and "Clear all slots", which frees the memory. The notice shows at the top left.
+
+- **How it works:** the game's threads are fibers on one host thread. In `GXCopyDisp` (frame done, Aurora's worker idle) all but the drawing one wait in a fiber switch; a separate fiber copies MEM1, MEM2, the Kamek area and the locked cache, each thread's `FIBER` block and committed stack, the fiber table, the shared `CpuContext` and the modules' state (sleep timers as time left, the time base, VI, AI, interrupts). Loading writes it all back and switches to the fiber that saved, which wakes up inside its own save; then GX texture and display-list caches and the audio sample window are invalidated.
+- **Measured** (tester's save, 5/9/2022): save 26-36 ms, load 12-18 ms, 5 threads and about 4 MB of stacks; each slot takes about 160 MB of RAM. Tested: Season menu <-> Options, inside a game (warm-up and after a play), game to menu and menu to game, with real F5/F6/F7.
+- **Limits:** only while the game stays open. If a game thread ended after the save, the load is refused ("no longer matches the game's threads"); threads created after it are destroyed. With a NAND file open the save waits (up to about 5 s). Aurora's GPU state is not saved: the first frame after a load can show some of the previous one. The MLB natives' caches (Arrange marks, `season_cap`) are not saved: do not load a state from another archived season.
 
 ## Next phases
 
