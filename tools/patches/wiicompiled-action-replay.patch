@@ -187,12 +187,13 @@ index 0000000..8519003
 +}  // namespace ActionReplay
 diff --git a/runtime/include/ar_runtime.h b/runtime/include/ar_runtime.h
 new file mode 100644
-index 0000000..815d7dd
+index 0000000..13e97b6
 --- /dev/null
 +++ b/runtime/include/ar_runtime.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,31 @@
 +#pragma once
 +
++#include <cstdint>
 +#include <string>
 +#include <vector>
 +
@@ -211,6 +212,14 @@ index 0000000..815d7dd
 +bool SetMasterEnabled(bool enabled);
 +bool EditCode(const std::string& name, const std::string& text, std::string& error);
 +void ApplyEnabledCodes();
++
++// The preset that makes an MLB Life pitcher take the mound only with runners on base.
++inline constexpr const char* kPitchWithRunnersOnly = "Pitch with Runners on Only";
++
++// True when Action Replay is on and an enabled code writes this 32-bit value to this address. The PC build
++// runs the game as translated code, so codes that rewrite PowerPC instructions do nothing by themselves;
++// native hooks use this to honour the ones they implement (hle/mlb/pitch_runners.cpp).
++bool CodeWrites(uint32_t address, uint32_t value);
 +
 +}  // namespace ActionReplay
 diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
@@ -279,10 +288,10 @@ index 1e078f3..4872378 100644
      return WriteSetting("mods", "native_roster", value ? "true" : "false");
 diff --git a/runtime/src/ar_runtime.cpp b/runtime/src/ar_runtime.cpp
 new file mode 100644
-index 0000000..bd1f0b3
+index 0000000..5beb754
 --- /dev/null
 +++ b/runtime/src/ar_runtime.cpp
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,240 @@
 +#if defined(WIICOMPILED_GAME_RL8E54)
 +
 +#include "ar_runtime.h"
@@ -324,7 +333,14 @@ index 0000000..bd1f0b3
 +            "[Manager Likeness]\n03039548 00000064\n"
 +            "[Lucy Likeness]\n01039819 00000064\n"
 +            "[Patty Likeness]\n0103981A 00000064\n"
-+            "[Emily Likeness]\n0103981B 00000064\n");
++            "[Emily Likeness]\n0103981B 00000064\n"
++            // MLB Life: the pitcher only takes the mound with runners on base. These lines rewrite the
++            // game's handoff check on a Wii or in Dolphin; here hle/mlb/pitch_runners.cpp applies the same
++            // rule while a code with them is enabled (38000001 on, 38000000 off).
++            "[Pitch with Runners on Only]\n"
++            "04A81470 4800001C\n04A81488 48000028\n04A8148C 4BD8A02D\n04A81490 38000001\n"
++            "04A81494 68000001\n04A81498 7C630378\n04A8149C 7C0300D0\n04A814A0 7C031B78\n"
++            "04A814A4 546317BC\n04A814A8 4800035C\n");
 +        std::ifstream custom(RuntimeConfigFile::ApplicationDataDirectory() / "ActionReplay.ini");
 +        auto supplemental = Load(custom);
 +        const auto enabled = RuntimeConfigFile::Get().enabledActionReplayCodes;
@@ -458,8 +474,40 @@ index 0000000..bd1f0b3
 +    return true;
 +}
 +
++bool CodeWrites(uint32_t address, uint32_t value) {
++    const std::lock_guard lock(g_mutex);
++    if (!RuntimeConfigFile::Get().actionReplayMasterEnabled.value_or(true)) return false;
++    for (const auto& entry : Entries()) {
++        if (!entry.enabled) continue;
++        for (const auto& write : entry.code.writes) {
++            if (write.width == 4 && write.count == 1 && write.address == address && write.value == value) return true;
++        }
++    }
++    return false;
++}
++
++namespace {
++
++// OHTANI RULE in Success: the created player pitches only with runners on base and bats every
++// at-bat, the same as the code 01039918 0000001C / 01039919 00000060 (Success's handoff settings,
++// read by 0x80A8137C). Only while a Success game is set up (mode 4 in the game settings), so the
++// bytes are never written while that memory belongs to anything else.
++void ApplyOhtaniSuccess() {
++    if (!RuntimeConfigFile::TwoWayPlayer(false)) return;
++    constexpr uint32_t kSettingsPtr = 0x8104E1D8u, kSuccessHandoff = 0x81039918u;
++    if (!Memory::Contains(kSettingsPtr, 4)) return;
++    const uint32_t settings = Memory::Read32(kSettingsPtr);
++    if (settings == 0 || !Memory::Contains(settings + 0xDu, 1) || Memory::Read8(settings + 0xDu) != 4) return;
++    if (!Memory::Contains(kSuccessHandoff, 2)) return;
++    Memory::Write8(kSuccessHandoff, 0x1C);
++    Memory::Write8(kSuccessHandoff + 1, 0x60);
++}
++
++}  // namespace
++
 +void ApplyEnabledCodes() {
 +    const std::lock_guard lock(g_mutex);
++    ApplyOhtaniSuccess();
 +    if (!RuntimeConfigFile::Get().actionReplayMasterEnabled.value_or(true)) return;
 +    for (const auto& entry : Entries()) {
 +        if (!entry.enabled) {
@@ -484,8 +532,78 @@ index 0000000..bd1f0b3
 +}  // namespace ActionReplay
 +
 +#endif
+diff --git a/runtime/src/hle/mlb/pitch_runners.cpp b/runtime/src/hle/mlb/pitch_runners.cpp
+new file mode 100644
+index 0000000..8b7b115
+--- /dev/null
++++ b/runtime/src/hle/mlb/pitch_runners.cpp
+@@ -0,0 +1,64 @@
++// MLB Power Pros 2008 (RL8E54): "Pitch with Runners on Only" for MLB Life, Success mode's rule for a
++// created pitcher. While the game sims, the created pitcher takes the mound only once a runner is on
++// base, and the sim picks up again when the bases are empty.
++//
++// 0x80A8137C is the check a simmed game makes to decide whether the player takes control (its only
++// caller is 0x80A7D8A8). For MLB Life (mode 11) it answers 2 ("hand over") whenever the Life player is
++// the pitcher of his team in the field, and also for his at-bats. Success (mode 4) has its own
++// settings in the same function, one of which asks the runner check 0x8080B4B8 first.
++//
++// The preset AR code "Pitch with Runners on Only" (ar_runtime.cpp) does this on a Wii or in Dolphin by
++// sending the pitcher answer through 0x8080B4B8. The PC build runs translated code, so here the same
++// rule is applied after the original check, while an enabled code holds those instructions:
++//   04A81470 4800001C   the pitcher answer goes to the new check
++//   04A81490 38000001   its switch: 38000001 on, 38000000 off
++// At-bats keep their own MLB Life setting; Success and every other mode are left alone.
++#include <cstdint>
++
++#include "abi_bridge.h"
++#include "ar_runtime.h"
++#include "hle_stubs.h"
++#include "memory.h"
++#include "ppc_runtime.h"
++
++#if defined(WIICOMPILED_GAME_RL8E54)
++#include "generated/functions/func_80A8137C.cpp"
++
++namespace {
++
++constexpr uint32_t kSettingsPtr = 0x8104E1D8u;  // game settings; +0xD the mode (11: MLB Life)
++constexpr uint32_t kGamePtr = 0x8103D118u;      // the game in play
++constexpr uint32_t kOwnTeam = 0x6D8u;           // the player's team block (r30 in 0x80A8137C)
++// From the game's high half (+0x20000), as 0x80A8137C and 0x8080B4B8 read them:
++constexpr uint32_t kFieldingTeam = 0x20000u - 0x610Cu;  // team in the field (its pitcher: -0x6068)
++constexpr uint32_t kRunnerFirst = 0x20000u - 0x60B0u;   // runner on 1st, 2nd and 3rd; 0xFF: empty
++constexpr uint32_t kRunnerSecond = 0x20000u - 0x6098u;
++constexpr uint32_t kRunnerThird = 0x20000u - 0x6080u;
++
++bool LifeGame() {
++    if (!Memory::Contains(kSettingsPtr, 4)) return false;
++    const uint32_t settings = Memory::Read32(kSettingsPtr);
++    return settings != 0 && Memory::Contains(settings + 0xDu, 1) && Memory::Read8(settings + 0xDu) == 11;
++}
++
++bool RuleOn() {
++    return ActionReplay::CodeWrites(0x80A81470u, 0x4800001Cu) && ActionReplay::CodeWrites(0x80A81490u, 0x38000001u);
++}
++
++}  // namespace
++
++extern "C" void MLB_PitchWithRunnersOnly(CpuContext* ctx) {
++    func_80A8137C(ctx);
++    if (ctx->gpr[3] != 2 || !LifeGame() || !Memory::Contains(kGamePtr, 4)) return;
++    const uint32_t game = Memory::Read32(kGamePtr);
++    if (game == 0 || !Memory::Contains(game + kFieldingTeam, kRunnerThird + 1u - kFieldingTeam)) return;
++    // Handed over with the player's team in the field: it was for his pitching (the at-bat answers
++    // need his team at bat).
++    if (Memory::Read32(game + kFieldingTeam) != game + kOwnTeam) return;
++    const bool runners = Memory::Read8(game + kRunnerFirst) != 0xFF || Memory::Read8(game + kRunnerSecond) != 0xFF ||
++                         Memory::Read8(game + kRunnerThird) != 0xFF;
++    if (!runners && RuleOn()) ctx->gpr[3] = 0;  // bases empty: keep simming
++}
++REGISTER_NATIVE_FUNCTION(0x80A8137C, MLB_PitchWithRunnersOnly);
++
++#endif
 diff --git a/runtime/src/hle/vi.cpp b/runtime/src/hle/vi.cpp
-index b1feb54..95f6d69 100644
+index 3c2a200..b16f6ff 100644
 --- a/runtime/src/hle/vi.cpp
 +++ b/runtime/src/hle/vi.cpp
 @@ -1,5 +1,8 @@
@@ -509,7 +627,7 @@ index b1feb54..95f6d69 100644
      // The retrace count has been incremented and written to guest memory.
      if (ctx) {
 diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
-index 9c6d739..fdc709a 100644
+index 9c6d739..de322b5 100644
 --- a/runtime/src/launcher.cpp
 +++ b/runtime/src/launcher.cpp
 @@ -1,3 +1,7 @@
@@ -529,7 +647,51 @@ index 9c6d739..fdc709a 100644
      const std::filesystem::path exe = launcher_update::ThisExecutable();
      if (exe.empty()) return;
      g_update.updater = new launcher_update::Updater(  // lives as long as the process (its thread too)
-@@ -1455,6 +1459,33 @@ Result Run(int argc, char** argv) {
+@@ -1376,14 +1380,36 @@ Result Run(int argc, char** argv) {
+                      "deja el montículo, como en las Grandes Ligas desde 2022. En la alineación, pon de abridor (PITCHER) "
+                      "al jugador que está de DH: queda en los dos puestos, y el abridor que tenía el equipo pasa al "
+                      "bullpen. Sirve en todos los modos con DH. Al crear un pitcher en MLB Career, el juego pregunta además "
+-                     "una segunda posición (jugador de dos vías).",
++                     "una segunda posición (jugador de dos vías). En Success, tu jugador lanza solo con corredores en base y "
++                     "batea todos sus turnos (código 01039918 0000001C / 01039919 00000060).",
+                      "With the DH, a starting pitcher can also be the designated hitter and keep batting after he "
+                      "leaves the mound, as in the major leagues since 2022. In the lineup, make the player who is the "
+                      "DH the starter (PITCHER): he keeps both spots, and the team's former starter goes to the "
+                      "bullpen. It works in every mode with the DH. When creating a pitcher in MLB Career, the game also asks "
+-                     "for a second position (two-way player)."),
++                     "for a second position (two-way player). In Success, your player pitches only with runners on base and "
++                     "bats every at-bat (code 01039918 0000001C / 01039919 00000060)."),
+                   YesNo(), RuntimeConfigFile::TwoWayPlayer(false) ? 1 : 0};
+     twoWay.experimental = true;
++    // MLB Life: the created pitcher only takes the mound with runners on base (hle/mlb/pitch_runners.cpp).
++    // It is the Action Replay preset of the same name, so it also shows in the code list.
++    bool pitchRunnersEnabled = false;
++#if defined(WIICOMPILED_GAME_RL8E54)
++    for (const auto& entry : ActionReplay::MenuEntries()) {
++        if (entry.name == ActionReplay::kPitchWithRunnersOnly) pitchRunnersEnabled = entry.valid && entry.enabled;
++    }
++#endif
++    Option pitchRunners{Tr("LANZAR SOLO CON CORREDORES", "PITCH WITH RUNNERS ON ONLY"),
++                        Tr("MLB Life: como en Success, tu pitcher solo sube al montículo cuando hay un corredor en "
++                           "base, sin importar los outs; mientras las bases están vacías el partido se simula, y "
++                           "vuelve a simularse cuando se vacían (carrera, out en robo, pickoff, doble play o tercer "
++                           "out). Tus turnos al bate siguen tu ajuste de MLB Life. Es el código Action Replay \"Pitch "
++                           "with Runners on Only\": ACTIVAR ACTION REPLAY también lo pausa.",
++                           "MLB Life: as in Success, your pitcher only takes the mound when a runner is on base, "
++                           "no matter the outs; while the bases are empty the game is simmed, and it goes back to "
++                           "the sim when they clear (a run, caught stealing, a pickoff, a double play or the third "
++                           "out). Your at-bats keep your MLB Life setting. It is the Action Replay code \"Pitch "
++                           "with Runners on Only\": ENABLE ACTION REPLAY pauses it too."),
++                        YesNo(), pitchRunnersEnabled ? 1 : 0, false};
+     // Lighter graphics (hle/mlb/gfx_options.cpp): for weaker machines and the Switch, where batting with
+     // runners on and fouls or flies behind the catcher (the camera facing the stands) cost the most.
+     constexpr std::array<const char*, 3> kShadowModes{"full", "simple", "off"};
+@@ -1451,10 +1477,37 @@ Result Run(int argc, char** argv) {
+         {"AUDIO", {volume, mute}},
+         {Tr("CONTROLES", "CONTROLS"), {wiimote}},
+         {Tr("INTERFAZ", "INTERFACE"), {launcherOption, language}},
+-        {Tr("MEJORAS", "ENHANCEMENTS"), {seasons, universalDh, modernLeagues, modernPostseason, arrangeMarks, twoWay}},
++        {Tr("MEJORAS", "ENHANCEMENTS"), {seasons, universalDh, modernLeagues, modernPostseason, arrangeMarks, twoWay, pitchRunners}},
      };
      tabs.push_back(std::move(modsTab));
      tabs.push_back(std::move(toolsTab));
@@ -563,7 +725,7 @@ index 9c6d739..fdc709a 100644
      auto option = [&](int tab, int index) -> Option& { return tabs[static_cast<size_t>(tab)].options[static_cast<size_t>(index)]; };
      // MEJORAS' footer: what a new season will use with the enabled mods and these options.
      season_text::SeasonText seasonText;
-@@ -1507,7 +1538,24 @@ Result Run(int argc, char** argv) {
+@@ -1507,7 +1560,24 @@ Result Run(int argc, char** argv) {
      bool restart = false;
      bool languageChanged = false;
      auto apply = [&](int tab, int index) {
@@ -589,7 +751,20 @@ index 9c6d739..fdc709a 100644
          if (o.mod == kOpenModsFolder) {
              OpenModsFolder();
              return;
-@@ -1744,6 +1792,11 @@ Result Run(int argc, char** argv) {
+@@ -1603,6 +1673,12 @@ Result Run(int argc, char** argv) {
+             }
+         }
+         if (label == twoWay.label) RuntimeConfigFile::SetTwoWayPlayer(o.value != 0);
++#if defined(WIICOMPILED_GAME_RL8E54)
++        if (label == pitchRunners.label && !ActionReplay::SetEnabled(ActionReplay::kPitchWithRunnersOnly, o.value != 0)) {
++            o.value = o.value == 0 ? 1 : 0;
++            std::fprintf(stderr, "[AR] Could not save %s\n", o.label);
++        }
++#endif
+         if (label == shadows.label) RuntimeConfigFile::SetPlayerShadows(kShadowModes[static_cast<size_t>(o.value)]);
+         if (label == crowd.label) RuntimeConfigFile::SetCrowdLevel(kCrowdLevels[static_cast<size_t>(o.value)]);
+         if (label == playFov.label) RuntimeConfigFile::SetFieldingFov(kFieldingFovs[static_cast<size_t>(o.value)]);
+@@ -1744,6 +1820,11 @@ Result Run(int argc, char** argv) {
          const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !updateOpen;
          if (settingsOpen) {
  #include "launcher_settings.inc"
