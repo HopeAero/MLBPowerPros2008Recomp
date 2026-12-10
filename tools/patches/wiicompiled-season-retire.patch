@@ -2164,10 +2164,32 @@ index 0000000..9ebe42c
 +}
 +REGISTER_NATIVE_FUNCTION_AS(0x80C14F94, MLB_OptionsRowNext_80C14F94, "MLB_OptionsRowNext_80C14F94");
 diff --git a/runtime/src/hle/mlb/season_cap.cpp b/runtime/src/hle/mlb/season_cap.cpp
-index e3f2f2c..1bf54dc 100644
+index e3f2f2c..3b0069d 100644
 --- a/runtime/src/hle/mlb/season_cap.cpp
 +++ b/runtime/src/hle/mlb/season_cap.cpp
-@@ -493,9 +493,13 @@ PPC_NATIVE_OVERRIDE_VOID(80AF15EC, MLB_SpinnerSet_80AF15EC, (CpuContext* ctx), (
+@@ -194,7 +194,7 @@ int Count() { return SeasonModeActive() ? SeasonCount() : kOriginalSeasons; }
+ 
+ uint32_t YearOffset() { return SeasonModeActive() ? ShownOffset(g_tail) : LifeModeActive() ? g_tail.startShift : 0; }
+ 
+-// The mode's own players (ids from [0x8104B608]: 7001.. in Season mode, 9001.. in MLB Life; 1500
++// The mode's own players (ids from [0x8104B608]: 7001.. in Season mode, 9001.. in MLB Life; 1686 and 1498
+ // records of 0xB0, PlayerTable) carry the
+ // roster's birth years, made for 2008; ages come from the year shown (0x80B861B0: 0x80B4A888 and the
+ // birth date, 11 bits from bit 1 of word +0x80, getter 0x8082B544). With a later start year they are
+@@ -214,8 +214,11 @@ uint32_t PlayerTable(uint16_t first) {
+ }
+ 
+ void ShiftBirthYears(uint32_t shift) {
+-    constexpr uint32_t kSlots = 1500, kRecord = 0xB0;
++    constexpr uint32_t kRecord = 0xB0;
+     const uint16_t first = Memory::Read16(0x8104B608u);
++    // The table's capacity: 1686 records in Season mode (0x696, REL fn_1_6D2CF0), 1498 in MLB Life (0x5DA,
++    // fn_1_4E008C); ids run further (to 9000 / 12000) but no record lies past these.
++    const uint32_t kSlots = first == 7001 ? 1686u : 1498u;
+     const uint32_t table = PlayerTable(first);
+     if (!table || !Memory::Contains(table, kSlots * kRecord)) {
+         std::fprintf(stderr, "[season] player table not found: birth years unchanged\n");
+@@ -493,9 +496,13 @@ PPC_NATIVE_OVERRIDE_VOID(80AF15EC, MLB_SpinnerSet_80AF15EC, (CpuContext* ctx), (
  namespace success_teams {
  bool GridImmediate(uint32_t address, int32_t original, int32_t& value);  // success_teams.cpp
  }
@@ -2183,10 +2205,10 @@ index e3f2f2c..1bf54dc 100644
          // offset is set): its creation screens follow the enabled pack's start year.
 diff --git a/runtime/src/hle/mlb/season_draft.cpp b/runtime/src/hle/mlb/season_draft.cpp
 new file mode 100644
-index 0000000..cb6ef5c
+index 0000000..d8e4128
 --- /dev/null
 +++ b/runtime/src/hle/mlb/season_draft.cpp
-@@ -0,0 +1,529 @@
+@@ -0,0 +1,590 @@
 +// The June draft in long games (season_retire.h LongGameActive): 1 to 10 rounds ([season] draft_rounds)
 +// and at least 100 prospects (rounds x teams + 10), instead of the game's 2 rounds of 70.
 +// docs/ingenieria-inversa.md "Draft" has the game's side; in short:
@@ -2207,6 +2229,7 @@ index 0000000..cb6ef5c
 +#include <array>
 +#include <bitset>
 +#include <cstdint>
++#include <cstdlib>
 +#include <cstdio>
 +#include <cstring>
 +#include <initializer_list>
@@ -2286,6 +2309,39 @@ index 0000000..cb6ef5c
 +}
 +
 +bool g_inList = false;  // the screen's list is being built (0x80BBB9A8)
++
++// Roster counts: 0x80642800(team) counts a Season team's slots (MLB and AAA together; team 0x20 is the free-agent
++// pool). A team holds 44, the pool 500. The class goes into the pool, and the game's pick (0x80B57160) puts the
++// player in the slot its count names without checking 44: with a full team it writes into the next team.
++constexpr int kRosterSlots = 44, kPoolSlots = 500, kPoolTeam = 0x20, kSparePool = 20;
++int RosterCount(CpuContext* ctx, int team) { return static_cast<int>(Call<0x80642800u>(ctx, {static_cast<uint32_t>(team)})); }
++
++// A full CPU team makes room the way clubs do: its worst AAA player of 30 or more (lowest salary, then the
++// oldest) is let go for good, by the game's own deletion (0x80B9587C: frees the slot, compacts the roster,
++// gives the id back). Slots: 0x805F5554(team, slot) -> 8 bytes, id = w0 >> 16, level = (w0 >> 14) & 3
++// (1 MLB, 2 AAA). Values: 0x80AF9130(key, id), key 3 salary, key 23 age. The user's team is never touched.
++constexpr int kCutAge = 30;
++bool MakeRoom(CpuContext* ctx, int team) {
++    if (team == static_cast<int>(Call<0x80BA6854u>(ctx, {}))) return false;  // the user's team
++    uint16_t worst = 0;
++    int worstSalary = 0, worstAge = 0;
++    for (uint32_t slot = 0; slot < static_cast<uint32_t>(kRosterSlots); ++slot) {
++        const uint32_t at = Call<0x805F5554u>(ctx, {static_cast<uint32_t>(team), slot});
++        if (!Memory::Contains(at, 8)) continue;
++        const uint32_t w0 = Memory::Read32(at);
++        const uint16_t id = static_cast<uint16_t>(w0 >> 16);
++        if (id == 0 || ((w0 >> 14) & 3) != 2) continue;  // AAA only
++        const int age = static_cast<int32_t>(Call<0x80AF9130u>(ctx, {23, id}));
++        if (age < kCutAge) continue;
++        const int salary = static_cast<int32_t>(Call<0x80AF9130u>(ctx, {3, id}));
++        if (worst == 0 || salary < worstSalary || (salary == worstSalary && age > worstAge))
++            worst = id, worstSalary = salary, worstAge = age;
++    }
++    if (worst == 0) return false;
++    Call<0x80B9587Cu>(ctx, {Call<0x80BA0CD4u>(ctx, {}), worst});
++    std::fprintf(stderr, "[draft] team %d full: let go %u (AAA, %d, salary %d)\n", team, worst, worstAge, worstSalary);
++    return RosterCount(ctx, team) < kRosterSlots;
++}
 +
 +// The view: entries still without a team first, each group in entry order.
 +void RebuildView(uint32_t manager) {
@@ -2542,7 +2598,9 @@ index 0000000..cb6ef5c
 +    const int teams = std::max(1, Teams(ctx));
 +    const int wanted = std::min(kMaxEntries, std::max(100, ConfiguredRounds() * teams + 10));
 +    const int freeIds = FreeIds(ctx);
-+    const int room = std::max(0, freeIds - kSpareIds);
++    const int pool = RosterCount(ctx, kPoolTeam);
++    // Ids, and room in the free-agent pool (the game evicts or overwrites free agents past 500).
++    const int room = std::max(0, std::min(freeIds - kSpareIds, kPoolSlots - pool - kSparePool));
 +    const int total = std::min(wanted, room);
 +    int made = 0;
 +    const uint32_t lr = ctx->lr;
@@ -2579,8 +2637,8 @@ index 0000000..cb6ef5c
 +    Memory::Write32(manager + kRounds, static_cast<uint32_t>(std::clamp(made / teams, 1, ConfiguredRounds())));
 +    g_walk = made;
 +    g_chunk = kOriginalProspects;
-+    std::fprintf(stderr, "[draft] %d prospects (wanted %d, %d free ids, %d dropped without one), %d of %d rounds\n", made,
-+                 wanted, freeIds, dropped, Rounds(manager), ConfiguredRounds());
++    std::fprintf(stderr, "[draft] %d prospects (wanted %d, %d free ids, %d free agents, %d dropped without an id), %d of %d rounds\n",
++                 made, wanted, freeIds, pool, dropped, Rounds(manager), ConfiguredRounds());
 +}
 +REGISTER_NATIVE_FUNCTION_AS(0x80B56748, MLB_DraftClass_80B56748, "MLB_DraftClass_80B56748");
 +
@@ -2620,6 +2678,17 @@ index 0000000..cb6ef5c
 +    }
 +    const uint32_t round = Memory::Read32(manager + kRound), pick = Memory::Read32(manager + kPick);
 +    const uint32_t userCount = Memory::Read32(manager + kUserCount);
++    if (id != 0 && static_cast<int>(team) < 30 && RosterCount(ctx, static_cast<int>(team)) >= kRosterSlots &&
++        !MakeRoom(ctx, static_cast<int>(team))) {
++        std::fprintf(stderr, "[draft] team %u is full (44): passes in round %u\n", team, round + 1);
++        ctx->gpr[3] = manager, ctx->gpr[4] = 0, ctx->gpr[5] = team;  // the game's pass (id 0): no contract
++        MLB_DraftPick_80B57160(ctx);
++        return;
++    }
++    if (std::getenv("MLBPP_DRAFT_PICKLOG"))
++        std::fprintf(stderr, "[draft] pick r%u p%u team %u id %u roster %d\n", round + 1, pick + 1, team, id,
++                     static_cast<int>(team) < 30 ? RosterCount(ctx, static_cast<int>(team)) : -1);
++    ctx->gpr[3] = manager, ctx->gpr[4] = id, ctx->gpr[5] = team;  // the counts above used r3..r5
 +    Memory::Write32(manager + kRound, 0);
 +    Memory::Write32(manager + kUserCount, 0);
 +    func_80B57160(ctx);
@@ -2683,8 +2752,22 @@ index 0000000..cb6ef5c
 +            std::snprintf(perRound + std::strlen(perRound), sizeof(perRound) - std::strlen(perRound), "%s%d", r ? "/" : "", inRound);
 +        }
 +        const int count = static_cast<int>(Memory::Read32(manager + kCount));
-+        for (int i = 0; i < count; ++i)
-+            if (Memory::Read32(Entry(manager, i) + 4) != kNoTeam) ++signed_;
++        // Prospects nobody picked go back to school: each one is deleted the game's way (0x80B9587C, which
++        // frees the pool slot and gives the id back), so they do not pile up in the free-agent pool.
++        const uint32_t data = Call<0x80BA0CD4u>(ctx, {});
++        int released = 0;
++        for (int i = 0; i < count; ++i) {
++            const uint16_t id = Memory::Read16(Entry(manager, i));
++            if (Memory::Read32(Entry(manager, i) + 4) != kNoTeam) {
++                ++signed_;
++                continue;
++            }
++            if (id == 0) continue;
++            Call<0x80B9587Cu>(ctx, {data, id});
++            Memory::Write16(Entry(manager, i), 0);
++            ++released;
++        }
++        std::fprintf(stderr, "[draft] %d undrafted prospects released\n", released);
 +        std::fprintf(stderr, "[draft] over: %d picks (%s per round), %d distinct, %d prospects with a team, %d free ids\n",
 +                     picks, perRound, distinct, signed_, FreeIds(ctx));
 +    }
@@ -3939,10 +4022,10 @@ index 0000000..63c2ebb
 +};
 diff --git a/runtime/src/hle/mlb/season_retire.cpp b/runtime/src/hle/mlb/season_retire.cpp
 new file mode 100644
-index 0000000..ac43454
+index 0000000..8164d54
 --- /dev/null
 +++ b/runtime/src/hle/mlb/season_retire.cpp
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,196 @@
 +// Retirements in long Season mode games and MLB Life careers (season_retire.h).
 +#include "season_retire.h"
 +
@@ -3950,6 +4033,9 @@ index 0000000..ac43454
 +#include <algorithm>
 +#include <cstdint>
 +#include <initializer_list>
++#include <utility>
++#include <vector>
++#include <cstdio>
 +
 +#include "abi_bridge.h"
 +#include "hle_stubs.h"
@@ -3995,6 +4081,47 @@ index 0000000..ac43454
 +    if (firstId == 7001) return season_retire::LongGame(season_cap::SeasonCount());  // Season mode
 +    // MLB Life follows the same SEASONS option (it has no season count of its own).
 +    return firstId == 9001 && RuntimeConfigFile::MaxSeasons(10) != 10;
++}
++
++// Free agents in long games (2026-12-10, user rule): an unsigned player of 33 or older may retire in the
++// off-season, more likely with age and less likely the better he is, as in other baseball games. Outside
++// the year's RETIRE LIMIT. Players are scanned in the Season table (ids from 0x8104B608; 1686 records in
++// Season mode, 1498 in MLB Life): record 0x80862314(id), in use 0x80A5B544(record), team 0x80BA016C(id)
++// (0x20 = free agent), and the game's value function 0x80AF9130(key, id): key 23 = age, key 3 = salary (the
++// quality measure: a free agent's salary against the players on teams).
++constexpr int kFreeAgentAge = 33;
++
++int FreeAgentChance(int age) { return age >= 36 ? 90 : age == 35 ? 70 : age == 34 ? 50 : age == 33 ? 30 : 0; }
++
++template <typename Retire>
++void RetireFreeAgents(CpuContext* ctx, Retire&& retire) {
++    const uint32_t firstId = Memory::Read16(0x8104B608u);
++    const uint32_t capacity = firstId == 7001 ? 1686u : 1498u;
++    std::vector<int> salaries;  // players on teams
++    std::vector<std::pair<uint32_t, int>> candidates;  // free agents of 33+: id, salary
++    for (uint32_t k = 0; k < capacity; ++k) {
++        const uint32_t id = firstId + k;
++        const uint32_t record = Call<0x80862314u>(ctx, {id});
++        if (!Memory::Contains(record, 0xB0) || Call<0x80A5B544u>(ctx, {record}) == 0) continue;
++        const uint32_t team = Call<0x80BA016Cu>(ctx, {id});
++        const int salary = static_cast<int32_t>(Call<0x80AF9130u>(ctx, {3, id}));
++        if (team < 30) salaries.push_back(salary);
++        else if (team == 0x20 && static_cast<int32_t>(Call<0x80AF9130u>(ctx, {23, id})) >= kFreeAgentAge)
++            candidates.emplace_back(id, salary);
++    }
++    std::sort(salaries.begin(), salaries.end());
++    int retired = 0;
++    for (const auto& [id, salary] : candidates) {
++        const int age = static_cast<int32_t>(Call<0x80AF9130u>(ctx, {23, id}));
++        // Where his salary falls among the players on teams: the better half retires less, the top fifth rarely.
++        const size_t below = static_cast<size_t>(std::lower_bound(salaries.begin(), salaries.end(), salary) - salaries.begin());
++        const int percentile = salaries.empty() ? 0 : static_cast<int>(below * 100 / salaries.size());
++        const int chance = FreeAgentChance(age) * (percentile >= 80 ? 25 : percentile >= 50 ? 60 : 100) / 100;
++        if (static_cast<int>(Call<0x800193B4u>(ctx, {100})) >= chance) continue;
++        retire(id);
++        ++retired;
++    }
++    std::fprintf(stderr, "[retire] free agents: %zu aged %d+, %d retired\n", candidates.size(), kFreeAgentAge, retired);
 +}
 +
 +}  // namespace
@@ -4091,6 +4218,7 @@ index 0000000..ac43454
 +            if (++retired > cap && !limited) picking = false;
 +        }
 +    }
++    if (kind == 0) RetireFreeAgents(ctx, retire);  // once a year, with the batters
 +    ctx->gpr[1] = savedSp;
 +}
 +REGISTER_NATIVE_FUNCTION_AS(0x80B97624, MLB_RetireSelect_80B97624, "MLB_RetireSelect_80B97624");

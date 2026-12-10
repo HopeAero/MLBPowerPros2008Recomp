@@ -259,3 +259,90 @@ en 440 s, sin reaperturas. Una ventana tan corta no fija un ritmo sostenido.
 Conocimiento compartido: ninguna propuesta está aceptada, así que el prompt de los
 ayudantes solo muestra propuestas abiertas. Las #5, #6 y #28 esperan la decisión del
 usuario en la aplicación. No se probó gameplay ni rendimiento.
+
+## Tabla de jugadores de Temporada (10 de diciembre de 2026)
+
+Para la tabla virtual de jugadores (estudio en `local/analysis/player-table/estudio.md`) se
+decompilaron byte a byte, fuera de la aplicación (compilación privada con las banderas de cada
+unidad y `objdiff-cli diff` contra el objeto original; `local/analysis/player-table/verify.py`):
+
+- Sonnet, `text_002DEA34.c`: `fn_1_2ECBA0` (id → índice), `fn_1_2ECCC0` (id → registro, antes
+  28,7 %) y `fn_1_2ECD78` (dirección de una casilla de plantilla), con definiciones K&R para
+  no tocar las más de 150 llamadas sin prototipo; `text_006C2B94.c`: `fn_1_6D2CF0` (descriptor
+  de la tabla, capacidad 0x696).
+- Opus, `text_0060CA80.c`: `fn_1_61FD00` (alta de agente libre), `fn_1_61FE98` (meter en la
+  bolsa), `fn_1_620228` (baja definitiva), `fn_1_61148C` (borra registros sin casilla); la
+  unidad pasa de 1552 a 1556 funciones al 100 %, sin bajas, con tipos corregidos en vecinas.
+
+Las ocho comprobadas al 100 % con una compilación propia (y las vecinas tocadas). Sin commit en
+el repositorio privado; `fn_1_2ECE5C` sigue en 86 %, como antes. Registros:
+`local/analysis/player-table/worklog-sonnet.md` y `worklog-opus.md`.
+
+Segunda tanda (mismo día, mismo método): al 100 % `fn_1_6D2B38` (guardar el bloque),
+`fn_1_4E008C` (reparto de MLB Life), `fn_1_5FA058` (antes 99,8 %), `fn_1_62B224` (caché del
+modo), `fn_1_62042C` (mover entre equipos) y `fn_1_621C68` (antes 99,6 %). Sin llegar:
+`fn_1_5F3884` 98,3 % (antes 96,6; falta un `mr` antes de un `subi`), `fn_1_5FA15C` 97 %
+(antes 96,6; asignación de registros en la unión de dos llamadas virtuales), `fn_1_61109C`
+85 % sin cambios (orden de cargas y guardados de una copia de 8 campos), y dos nuevas que
+no se instalaron: `fn_1_683834` 99,38 % y `fn_1_63C110` 97,53 % (intentos en
+`local/analysis/player-table/attempts/`). Detalle en `worklog-opus.md` y `worklog-sonnet.md`.
+
+`fn_1_61109C` (copia del descriptor de la tabla) pasó de 85 % a 100 % con Opus. Primero se
+descartó el compilador: las 14 versiones Wii y las banderas cercanas dan lo mismo, así que el
+Wii/1.1p1 de la unidad es correcto. La causa era el modelo: con locales, la propagación de
+copias baja la primera carga hasta su único uso y la deja al final. **Patrón reutilizable:**
+una copia que carga todos los campos antes de guardarlos es una asignación de struct C++
+(`dst->desc = *desc;`) con el tipo declarado bajo `#pragma cplusplus on` y el origen `const`
+(en modo C queda en 77 %; sin `const`, cargas y guardados se intercalan). Sin regresiones en
+la unidad (1560 de 1877 al 100 %).
+
+Tercera tanda: al 100 % `fn_1_61FFB4` (mover a un equipo), `fn_1_6206C8` (contrato del draft),
+`fn_1_6209E8` (nivel tras un movimiento), `fn_1_62092C` (antes 99,71 %) y `fn_1_5A3FC4` (equipo
+→ id interno, antes 82,9 %; la comparación `>= 32 && > 32` no era código real). `text_0060CA80`
+queda en 1564 de 1877 al 100 %. Sin llegar: `fn_1_583ADC` (valores del jugador) 53,8 %, intento en
+`attempts/`: el original conserva copias de argumentos y un `blr` muerto tras un salto, como
+código sin optimizar o dos inline sin limpiar; `fn_1_583B20`, al lado, tiene el mismo patrón (58 %).
+
+`fn_1_583ADC` (valores del jugador) y `fn_1_583B20` cerraron al 100 % partiendo sus símbolos.
+**Patrón:** cada una salta al final (`b`) a una función auxiliar `static` que el compilador
+emite justo detrás y no inserta en línea porque se define después de su llamador; dtk las
+había registrado como una sola función (0x44 = 0x30 + 0x14, 0x3C = 0x24 + 0x18). Por eso el
+original parecía tener copias de argumentos sin optimizar y un `blr` muerto. Arreglo:
+`config/RL8E54/rels/ovl_main/symbols.txt` con el llamador más corto y la auxiliar como símbolo
+`scope:local` del mismo nombre que en el C (respaldo `symbols.before-583-split.txt`); al volver
+a partir solo cambió el objeto original de `text_0057C428`, y en esa unidad ninguna función
+bajó. `fn_1_583A9C` (74 %) y `fn_1_583ABC` (72 %) tienen el mismo patrón (auxiliares en
+0x583AB4 y 0x583AD4).
+
+Permutador (decomp-permuter en WSL `Ubuntu-24.04`, `local/analysis/player-table/permuter/`,
+13 min por función con 2 hilos): no cerró ninguna de las cuatro cercanas. `fn_1_683834` y
+`fn_1_5FA15C` sin mejora; `fn_1_63C110` a 98,98 % y `fn_1_5F3884` a 99,26 %, pero con código
+artificial (un local falso, una asignación partida) que las reglas no aceptan.
+
+Cuarta tanda (para AA/A y la ampliación de plantillas): al 100 % `fn_1_63C110` (Arrange a
+Temporada, antes 97,53 %), `fn_1_620F14` (traspasos), `fn_1_683834` (antes 99,38 %),
+`fn_1_664194` y `fn_1_672B34` (pantallas), `fn_1_6CDC18` (la CPU rellena su MLB), y
+`fn_1_583A9C` / `fn_1_583ABC` (74 %) con el mismo corte de símbolos que `583ADC` (auxiliares
+`Unk14BB40_GetUnk9` en 0x583AB4 y `Unk14BB40_GetUnk8` en 0x583AD4, 0x8 cada una; respaldo
+`symbols.before-583a9c-split.txt`). **Patrones nuevos:**
+- Una llamada anidada en los argumentos de otra (`f(g(), x->y->z)`) hace que MWCC no invalide
+  las cargas de memoria a través de `g()` y reutilice una lectura anterior; el original guarda
+  `obj = g();` en una sentencia aparte (`fn_1_63C110`).
+- Variables declaradas en su primer uso, estilo C++, y un índice propio por bucle fijan los
+  registros donde las declaraciones al principio no llegan (`fn_1_683834`).
+- `#pragma use_lmw_stmw on` hizo falta para el prólogo de `fn_1_6CDC18`.
+**Límite de objdiff:** en `text_00646588` ninguna función con conversión entero → flotante llega
+a 100 %: la constante de la conversión es `@NNNN` en nuestro objeto y el global
+`lbl_1_rodata_40300` en el original (afecta a `fn_1_65D0CC` 99,93 %, con instrucciones
+idénticas; también `fn_1_6835A8`, `fn_1_650618`, `fn_1_679364`). Intento en
+`local/analysis/player-table/attempts/fn_1_65D0CC.c`.
+
+Quinta tanda: al 100 % `fn_1_5F3884` (antes 98,28 %) y `fn_1_5FA15C` (antes 97 %), sin código
+artificial. `5F3884` usa una struct C++ con miembros y declara los locales `a` y `c` antes del
+puntero propio; en `5FA15C` el resultado de `vf0C` se descarta y las llamadas van solo en la rama
+de `vf14`. `text_005ED614` queda en 821 de 966. De las funciones del estudio de AA/A solo queda
+`fn_1_65D0CC` (99,93 %, instrucciones idénticas): necesita partir `.rodata` por unidad en
+`splits.txt`, una tarea de configuración de todo el proyecto, no de la función.
+
+Las funciones que el recomp reemplaza por nativas están en `docs/funciones-nativas.md`
+(generado por `tools/native_catalog.py`), con su nombre en el decomp y su porcentaje.
