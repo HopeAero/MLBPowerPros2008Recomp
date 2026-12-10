@@ -23,6 +23,7 @@ Apagada por defecto. Se enciende con la variable de entorno `MLBPP_DEBUG=1` al a
 | `trace-group NOMBRE` | traza un grupo de `debug\groups.txt` (plantilla en `tools/debug/groups.txt`) |
 | `untrace ADDR` / `untrace all` | quita trazas |
 | `trace-stats` | llamadas contadas por función trazada |
+| `cover on` / `cover off` / `cover dump NOMBRE` | cobertura: con `on`, cada función traducida que se ejecuta marca su bit (todas, no solo 256); `dump` escribe `debug\NOMBRE.cover` con una dirección por línea. Dos corridas comparadas dicen qué funciones solo corren en una (así se encontró el draft) |
 
 Además, cada **cambio de escena** queda en el registro (`scene A -> B`, con la fecha), sin comandos.
 
@@ -55,6 +56,14 @@ Leídas con `state` (8/12/2026): 212 menú de la temporada, 213 charla de inicio
 ## Ejemplo: el cuelgue del 14/7/2026
 
 Partida de un tester (White Sox, 2022, simulada hasta 2026). Con la consola: llevarla a 2026, en el menú `goto-date 07-12`, `watch <estado+4> 2 day`, y en el calendario «Skip to the end of 7/16». El registro muestra cada día de la simulación (`00C1 -> 00C2 … -> 00C6`, escena 240) y, después, del 22 al 29/7 pasando el Juego de Estrellas del 21/7. **En esta máquina no se trabó**; el calendario de 2026 se rehace en cada temporada nueva, así que el de su partida puede ser otro. Falta su partida guardada justo antes del cuelgue.
+
+## Estados guardados (save states)
+
+Como en un emulador, pero dentro de la misma sesión (parche `wiicompiled-save-states`, `src/save_state.cpp`): **F5** guarda, **F7** carga y **F6** cambia de ranura (1–3). En la consola: `savestate [N]` y `loadstate [N]`. Se activa con **AJUSTES > INTERFAZ > MODO DESARROLLADOR** en el launcher (`[debug] developer_mode = true`) o con la consola de depuración (`MLBPP_DEBUG`); si no, las teclas no hacen nada, así que un jugador no carga un estado sin querer. Con el modo activo, la barra de F10 tiene un menú **Developer** con las tres ranuras (vacía o la hora en que se guardó; un clic la elige), guardar, cargar y «Clear all slots», que libera la memoria. El aviso sale arriba a la izquierda.
+
+- **Cómo funciona:** los hilos del juego son fibers de un solo hilo del PC. En `GXCopyDisp` (cuadro terminado, worker de Aurora parado) todos menos el que dibuja esperan en un cambio de fiber; un fiber aparte copia MEM1, MEM2, la zona Kamek y el locked cache, el bloque `FIBER` y la pila comprometida de cada hilo, la tabla de fibers, el `CpuContext` compartido y el estado de los módulos (temporizadores de sleep como tiempo restante, el time base, VI, AI, interrupciones). Cargar lo escribe todo y vuelve al fiber que guardó, que despierta dentro de su propio guardado; luego se invalidan las cachés de texturas y listas de GX y la ventana de muestras del audio.
+- **Medido** (partida del tester, 9/5/2022): guardar 26–36 ms, cargar 12–18 ms, 5 hilos y unos 4 MB de pilas; cada ranura ocupa unos 160 MB de RAM. Probado: menú de Temporada ↔ Options, dentro de un partido (warm-up y después de una jugada), de partido a menú y de menú a partido, con F5/F6/F7 reales.
+- **Límites:** solo vale mientras el juego siga abierto. Si un hilo del juego terminó después de guardar, la carga se niega («no longer matches the game's threads»); los hilos creados después se destruyen. Con un archivo de NAND abierto el guardado espera (hasta unos 5 s). El estado de la GPU de Aurora no se guarda: el primer cuadro tras cargar puede salir con algo del anterior. Los cachés de los nativos de MLB (marcas Arrange, `season_cap`) no se guardan: no cargar un estado de otra temporada archivada.
 
 ## Próximas fases
 

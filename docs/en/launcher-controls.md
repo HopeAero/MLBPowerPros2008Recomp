@@ -42,6 +42,8 @@ Back (Esc, Backspace, K or Circle/B) only counts on the frame it is pressed and 
 
 The launcher is in Spanish or English. By default it follows Windows: Spanish when Windows is in Spanish, English otherwise. To change it: **SETTINGS > INTERFACE > IDIOMA / LANGUAGE** (Automatic, Español or English). The change shows right away and is saved in `Config.toml` (`[ui] language = "auto" | "es" | "en"`); the Setup and Texture Studio use the same setting.
 
+**SETTINGS > INTERFACE > DEVELOPER MODE** (No by default) shows testing tools: the **Developer** menu in the F10 bar (save state slots with their time, save, load and free the memory) and the keys **F5** (save state), **F7** (load) and **F6** (change slot, 1-3). A saved state only lasts while the game stays open. It applies right away and is saved in `Config.toml` (`[debug] developer_mode`). Details in `docs/en/debugging.md` ("Save states").
+
 ## Enhancements
 
 **SETTINGS > ENHANCEMENTS** holds what the Wii game does not have: changes to how it plays or to what it offers. Graphics (FSR, filtering, MSAA) stay in VIDEO, since they change how the game looks, not the game.
@@ -53,13 +55,13 @@ The launcher is in Spanish or English. By default it follows Windows: Spanish wh
 
 **SETTINGS > ENHANCEMENTS > SEASONS** (experimental) sets how long Season mode lasts: **10 (original)**, which ends after the 2017 season as on the Wii; **20**, which goes on to 2027; or **No limit**, which never ends. It is saved in `Config.toml` (`[season] max_seasons = 10 | 20 | 0`; 0 is no limit).
 
-**SETTINGS > ENHANCEMENTS > RETIREMENT AGE** (experimental; 35 to 50, **45** by default) only acts with 20 seasons or no limit, in Season mode and MLB Life: at the end of each season every player that age or older retires, and more players can retire each year than in the original (which retires 16 at most), so the league does not age. No team drops below its minimum of batters or pitchers (the game decides that). With 10 seasons players retire as on the Wii. It is saved in `Config.toml` (`[season] retire_age`). The same age can be changed in the game, under SYSTEM > OPTIONS > SEASON SETTINGS, row RETIRE AGE (only in games past 10 seasons; A takes the next age and OK saves it).
-
 - With 20 or no limit, a save the original game already finished (after season 10, which replays the ending on load) goes on to 2018.
 - A save already past the chosen cap keeps going, so it is not damaged: one past 10 seasons keeps going with 20, and one past 2027 with no limit.
 - The game keeps 10 years of finances and team records; years 11 to 20 go in the free part at the end of the save file (`pm3usse<slot>.dat`). With 10, the save stays byte for byte as the original writes it.
 - **No limit:** the game's tables hold 20 years. After each season from 2027 on, the oldest year leaves them and goes to an archive of old seasons inside the same save (about 34 fit; after that the oldest is dropped). The game's screens show the latest 20 years, with the real year and that year's days of the week.
 - The ending's farewell text says «10 years» even after 20.
+
+**Retirements and the draft in long games** (past 10 seasons, in Season mode and MLB Life) are not in the launcher: they are changed in the game, under SYSTEM > OPTIONS > SEASON SETTINGS. RETIRE AGE (35 to 50, **45** by default): every player that age or older retires when the season ends, up to the RETIRE LIMIT cap. RETIRE LIMIT (**80-90** by default, Original (not recommended), 100, 120, 150, 200 or No Limit): how many retire each year, half batters and half pitchers, those at the retirement age first and then the game's rolls; with "80-90" the cap is drawn each year, and with Original players retire as on the Wii (16-24, no retirement age). No team drops below its minimum of batters or pitchers (the game decides that). DRAFT ROUNDS (1 to 10, **3** by default): rounds of the June draft (the original has 2; the screen labels them 1st to 10th ROUND); the class has at least 100 prospects (rounds x teams + 10). Every rookie needs one of the game's free ids, and retirements give those back: with few of them the class is smaller and only the rounds it can fill are played (10 rounds, about 300 rookies a year, need about 300 retirements a year: RETIRE LIMIT at 200 or No Limit). They are saved in `Config.toml` (`[season] retire_age`, `retire_limit` = 90, 0 original, 1 no limit or the number, `draft_rounds`).
 
 Details in `docs/en/reverse-engineering.md` («Season year») and `docs/superpowers/plans/2026-10-19-season-20-build.md`.
 

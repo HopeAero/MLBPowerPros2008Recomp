@@ -44,6 +44,10 @@ translation:
   # tools/season_cap_sites.py; the runtime answers them from the SEASONS option
   # (hle/mlb/season_cap.cpp, docs/superpowers/plans/2026-10-19-season-20-build.md).
   immediate_overrides:
+    # The June draft (hle/mlb/season_draft.cpp, DraftImmediate): the class size 0x80B56748 makes (li r5)
+    # and how many entries the CPU's lists walk in 0x80B561AC (cmplwi r31).
+    - {address: 0x80B567A0, expect: 70}
+    - {address: 0x80B56228, expect: 70}
     - {address: 0x80BB4A6C, expect: 9}    # index == 9: message 141
     - {address: 0x80BF2530, expect: 9}    # index < 9: calls 0x80BF619C
     - {address: 0x80BF51BC, expect: 9}    # off-season events, index < 9
