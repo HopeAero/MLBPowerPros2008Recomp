@@ -58,6 +58,23 @@ Con el Setup, descomprime el nuevo y pulsa **REINSTALAR**; el juego instalado so
 
 ![El Setup: elige tu disco; no incluye nada del juego](docs/media/setup-es.jpg)
 
+## Action Replay (edición AR)
+
+Instala la edición AR con el paquete de Setup para Windows compilado desde esta rama. Extrae el ZIP completo, ejecuta `MLBPowerPros2008-Setup.exe` y selecciona tu imagen limpia del disco de Wii de EE. UU. (`RL8E54`, ISO o WBFS). La edición AR tiene desactivado el actualizador del proyecto original.
+
+En el launcher, abre **Ajustes > Mejoras > Códigos Action Replay**. Pulsa **Editar** junto a un código para cambiar sus líneas hexadecimales y marca **Activado** para habilitarlo. El interruptor **Activar Action Replay** pausa todos los códigos y conserva tus selecciones. Durante el juego, **F10 > AR Codes** abre el mismo editor.
+
+Para añadir un código, copia `AR Tools/ActionReplay.ini` de la carpeta del Setup extraído a `Game/UserData` de la instalación. Si ya tienes ese archivo, añade la sección a tu copia. Usa un nombre distinto para cada sección y escribe un par de valores hexadecimales de ocho dígitos por línea:
+
+```ini
+[Mi código de afinidad con Lucy]
+01039819 00000064
+```
+
+Reinicia el juego y activa la nueva entrada desde **Códigos Action Replay**. La edición AR admite códigos Action Replay sin cifrar de escritura directa en la memoria MEM1 de Wii.
+
+Para empaquetar esta rama, confirma los cambios en Git y usa el procedimiento de publicación para Windows descrito en la sección de compilación. El Setup incluye la plantilla y el generador de códigos en `AR Tools`.
+
 **Linux y Steam Deck** (experimental): todavía sin ventana de Setup; un script hace lo mismo desde un clon de este repositorio, y luego se añade el juego a Steam como juego que no es de Steam:
 
 ```sh
