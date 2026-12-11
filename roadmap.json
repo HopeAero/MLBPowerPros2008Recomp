@@ -1,7 +1,8 @@
 {
-  "updated": "2026-12-10",
+  "updated": "2026-12-11",
   "items": [
     {"state": "doing", "title": {"es": "Unificar todas las ramas en main y sacar la nueva versión", "en": "Merge every branch into main and ship the next version"}},
+    {"state": "doing", "title": {"es": "Códigos Action Replay", "en": "Action Replay codes"}, "detail": {"es": "Activa y edita códigos desde el launcher o con F10 en el juego; incluye lanzar solo con corredores en base en Success. Aporte de la comunidad.", "en": "Enable and edit codes from the launcher or with F10 in game; includes pitching only with runners on base in Success. Community contribution."}},
     {"state": "doing", "title": {"es": "Estados guardados y modo desarrollador", "en": "Save states and developer mode"}, "detail": {"es": "F5/F7 guardar y cargar en plena partida; menú F10 desde DEVELOPER MODE en el launcher.", "en": "F5/F7 save and load mid-game; F10 menu from DEVELOPER MODE in the launcher."}},
     {"state": "doing", "title": {"es": "Draft de hasta 10 rondas y retiros", "en": "Draft up to 10 rounds and retirements"}, "detail": {"es": "Edad y límite de retiro en Season Settings, rótulos de ronda nativos, retiro de agentes libres.", "en": "Retire age and limit in Season Settings, native round labels, free agent retirement."}},
     {"state": "doing", "title": {"es": "Equipos de Success en Exhibición", "en": "Success teams in Exhibition"}, "detail": {"es": "Su propia fila en la grilla de equipos, con uniformes y caras.", "en": "Their own row in the team grid, with uniforms and faces."}},
