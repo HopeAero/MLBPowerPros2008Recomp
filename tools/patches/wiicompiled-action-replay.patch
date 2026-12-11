@@ -638,15 +638,6 @@ index 9c6d739..de322b5 100644
  // Pre-boot launcher in the style of the game's own menus: picks the graphics API and other settings
  // before the game starts. Drawn entirely with ImGui draw lists (procedural backdrop, glossy pills,
  // system fonts); no game assets are used. Everything it changes is read once at start-up, so a
-@@ -661,7 +665,7 @@ void StartUpdateCheck() {
-     if (started) return;
-     started = true;
-     const char* probe = std::getenv("WIICOMPILED_LAUNCHER_PROBE");
--    if (std::string_view(MlbppVersion()) == "dev" || (probe != nullptr && *probe != '\0')) return;
-+    if (std::string_view(MlbppVersion()).ends_with("-ar.1") || std::string_view(MlbppVersion()) == "dev" || (probe != nullptr && *probe != '\0')) return;
-     const std::filesystem::path exe = launcher_update::ThisExecutable();
-     if (exe.empty()) return;
-     g_update.updater = new launcher_update::Updater(  // lives as long as the process (its thread too)
 @@ -1376,14 +1380,36 @@ Result Run(int argc, char** argv) {
                       "deja el montículo, como en las Grandes Ligas desde 2022. En la alineación, pon de abridor (PITCHER) "
                       "al jugador que está de DH: queda en los dos puestos, y el abridor que tenía el equipo pasa al "
