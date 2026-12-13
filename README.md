@@ -60,18 +60,9 @@ With the Setup, unzip the new one and press **REINSTALL**; the installed game is
 
 ## Action Replay codes
 
-In the launcher, open **Settings > Enhancements > Action Replay Codes**. Use **Edit** beside a code to change its hex lines and **Enabled** to turn it on. The master **Enable Action Replay** switch pauses all codes and keeps your selections. In-game, **F10 > AR Codes** opens the same editor.
+In-game, press **F10** and click **AR Codes**. The window lists the categories of the project's code sheet; pick one to see its codes. A code with fixed lines is a checkbox. A code that needs values (abilities, items, money and so on) has **Edit**: tick the lines to set, pick or type each value, then **Save and turn on**. The **Enable Action Replay** switch at the top pauses every code and keeps your selections. The launcher's **Settings > Enhancements > Action Replay Codes** lists the same codes.
 
-To add a new code, copy `AR Tools/ActionReplay.ini` from the extracted Setup into the installed game's `Game/UserData` folder. If you already have that file, add the section to your existing copy. Give each code a unique section name and put one pair of eight-digit hex words per line:
-
-```ini
-[My Lucy Likeness Code]
-01039819 00000064
-```
-
-Restart the game and enable the new entry from **Action Replay Codes**. Raw Action Replay direct writes in Wii MEM1 are supported.
-
-The Setup includes the code template and direct-write generator in `AR Tools`.
+The codes come only from the code sheet: they are built into the game (`tools/action-replay`, see its README to update them), and `ActionReplay.ini` is no longer read. Codes that rewrite game instructions work on PC too: the game functions they patch run through a small interpreter while the code is on.
 
 **Linux and Steam Deck** (experimental): no Setup window yet; one script does the same from a clone of this repository, then add the game to Steam as a non-Steam game:
 
