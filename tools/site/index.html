@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MLB Power Pros 2008 Recomp</title>
+<meta name="description" content="Roadmap, bugs and decompilation progress of the MLB Power Pros 2008 recompilation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #161a21; --muted: #5c6370; --line: #dde1e7; --accent: #0a7d4f;
+  --green: #2f9e68; --green-soft: #a8dcc0; --blue: #4a90d9; --blue-soft: #b8d4f2;
+  --track: #e6e9ef; --exact: var(--green); --partial: var(--blue); --todo: #d6d9de; --nosrc: #c98a1b; --sdk: #a9a9a4;
+  --open: #1f883d; --closed: #8250df; --warn: #b42318;
+  --display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #111317; --panel: #191c21; --fg: #e8eaee; --muted: #9aa1ad; --line: #2b3038; --accent: #3ddc97;
+  --green: #3aa874; --green-soft: #1f4d37; --blue: #4a8fd6; --blue-soft: #233f5e;
+  --track: #262a31; --exact: var(--green); --partial: var(--blue); --todo: #33373f; --nosrc: #e0a43a; --sdk: #55554f;
+  --open: #3fb950; --closed: #a371f7; --warn: #f97066;
+  color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--body); }
+a { color: var(--accent); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+header { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; }
+.eyebrow { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 600 clamp(28px, 5vw, 40px)/1.1 var(--display); margin: 4px 0 0; text-wrap: balance; }
+h2 { font: 600 18px var(--display); margin: 0; letter-spacing: .02em; }
+h3 { font: 600 15px var(--display); margin: 0; letter-spacing: .02em; }
+.sub { color: var(--muted); margin: 4px 0 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 14px; min-width: 0; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.num { font: 500 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.note { color: var(--muted); font-size: 13px; margin: 0; max-width: 75ch; }
+nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+nav a { font: 600 14px var(--display); letter-spacing: .04em; text-transform: uppercase; color: var(--muted);
+  text-decoration: none; padding: 10px 14px; border-bottom: 2px solid transparent; white-space: nowrap; }
+nav a[aria-current="page"] { color: var(--fg); border-color: var(--accent); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+button, select, input { font: 500 13px var(--body); color: var(--fg); }
+.chips button, .btn { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.chips button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+a.btn { text-decoration: none; display: inline-block; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=search], select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+input[type=search] { flex: 1 1 220px; min-width: 0; }
+.legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+.track { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.fill { height: 100%; background: var(--green); }
+.bar-row { display: grid; gap: 6px; }
+.bar-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+/* roadmap */
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; align-items: start; }
+.col { display: grid; gap: 10px; }
+.col > .head { padding: 0 2px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; }
+.card p { margin: 0; color: var(--muted); font-size: 13px; }
+.card .t { font-weight: 600; }
+.tag { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; justify-self: start; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+/* bugs */
+.issue { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline;
+  padding: 12px 0; border-bottom: 1px solid var(--line); }
+.issue:last-child { border-bottom: 0; }
+.issue a { color: var(--fg); font-weight: 600; text-decoration: none; }
+.issue a:hover { text-decoration: underline; }
+.issue .meta { grid-column: 2 / -1; }
+.state { font: 600 11px var(--mono); text-transform: uppercase; border-radius: 999px; padding: 2px 8px; color: #fff; }
+.state.open { background: var(--open); } .state.closed { background: var(--closed); }
+.labels { display: flex; gap: 4px; flex-wrap: wrap; }
+.lbl { font-size: 11px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line); }
+/* decomp */
+#tree { width: 100%; height: auto; display: block; }
+#tree rect[data-i] { cursor: pointer; }
+#tree rect.hot { stroke: var(--fg); stroke-opacity: 1; stroke-width: 2; }
+/* decomp.dev-style summary */
+.dd { gap: 10px; }
+.dd-title { font: 600 clamp(22px, 4vw, 30px)/1.2 var(--display); margin: 0; text-wrap: balance; }
+.dd-sub { font: 600 clamp(17px, 3vw, 21px)/1.2 var(--display); color: var(--muted); margin: 0 0 6px; }
+.dd-label { font-weight: 600; margin-top: 6px; }
+.dd-label small { color: var(--muted); font-weight: 600; }
+.dd-bar { display: flex; height: 38px; border-radius: 6px; overflow: hidden; background: var(--track);
+  box-shadow: 0 4px 18px rgba(0,0,0,.06); }
+.dd-bar i { display: block; height: 100%; }
+.dd-bar .g { background: var(--green); } .dd-bar .gs { background: var(--green-soft); }
+.dd-bar .b { background: var(--blue); } .dd-bar .bs { background: var(--blue-soft); }
+.gradkey { width: 90px; height: 12px; border-radius: 3px; display: inline-block;
+  background: linear-gradient(90deg in oklab, var(--blue), var(--green)); }
+.unitbar { display: flex; gap: 10px; flex-wrap: wrap; }
+.unitbar select { flex: 0 1 220px; padding: 10px 12px; }
+.unitbar input { flex: 1 1 260px; padding: 10px 12px; }
+#hist { width: 100%; height: 220px; display: block; }
+#hist text { fill: var(--muted); font: 12px var(--mono); }
+#hist .grid { stroke: var(--line); }
+#tip { position: fixed; z-index: 5; pointer-events: none; background: var(--panel); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.4;
+  box-shadow: 0 6px 20px rgba(0,0,0,.18); max-width: 280px; }
+#tip b { font: 600 13px var(--mono); }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tablebox { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; white-space: nowrap; }
+th button { all: unset; cursor: pointer; }
+th button:focus-visible { outline: 2px solid var(--accent); }
+td.mono, th.r, td.r { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+td.r, th.r { text-align: right; white-space: nowrap; }
+td.mono { white-space: nowrap; }
+td.desc { color: var(--muted); min-width: 220px; }
+.pill { font: 500 11px var(--mono); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.s0 { background: var(--exact); color: var(--panel); } .s1 { background: var(--partial); color: #fff; }
+.s2 { background: var(--todo); color: var(--fg); } .s3 { background: var(--nosrc); color: #fff; } .s4 { background: var(--sdk); color: #fff; }
+.mini { display: inline-block; width: 60px; height: 6px; border-radius: 3px; background: var(--track); vertical-align: middle; margin-right: 6px; overflow: hidden; }
+.mini i { display: block; height: 100%; background: var(--accent); }
+.notes { display: grid; gap: 20px; }
+.notes dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; }
+.notes dt { font: 500 13px var(--mono); }
+.notes dd { margin: 0; color: var(--muted); }
+@media (max-width: 560px) { .notes dl { grid-template-columns: minmax(0, 1fr); gap: 2px; } .notes dd { margin-bottom: 8px; } }
+.err { color: var(--warn); }
+footer { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">RL8E54 · Wii → PC · Switch</div>
+      <h1>MLB Power Pros 2008 Recomp</h1>
+      <p class="sub" id="latest"></p>
+    </div>
+    <div class="tools">
+      <a class="btn" href="https://github.com/HopeAero/MLBPowerPros2008Recomp">GitHub</a>
+      <a class="btn" href="https://github.com/HopeAero/MLBPowerPros2008Recomp/releases" data-t="releases"></a>
+      <div class="chips" role="group" aria-label="Language">
+        <button type="button" data-lang="es">ES</button><button type="button" data-lang="en">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <nav id="nav">
+    <a href="#roadmap" data-t="tab_roadmap"></a><a href="#bugs" data-t="tab_bugs"></a>
+    <a href="#decomp" data-t="tab_decomp"></a><a href="#notas" data-t="tab_notes"></a>
+  </nav>
+
+  <main id="roadmap" class="view"><div class="cols" id="cols"></div></main>
+
+  <main id="bugs" class="view" hidden>
+    <section class="panel">
+      <div class="head"><h2 data-t="bugs_title"></h2>
+        <div class="tools">
+          <div class="chips" id="bugchips"></div>
+          <a class="btn" href="https://github.com/HopeAero/MLBPowerPros2008Recomp/issues/new?labels=bug" data-t="report"></a>
+        </div>
+      </div>
+      <p class="note" data-t="bugs_note"></p>
+      <div id="issues"><p class="num" data-t="loading"></p></div>
+    </section>
+  </main>
+
+  <main id="decomp" class="view" hidden>
+    <section class="panel dd">
+      <h2 class="dd-title" id="ddtitle"></h2>
+      <p class="dd-sub" id="ddsub"></p>
+      <div class="dd-label" id="codelabel"></div>
+      <div class="dd-bar" id="codebar"></div>
+      <div class="dd-label" id="fnlabel"></div>
+      <div class="dd-bar" id="fnbar"></div>
+      <div class="legend" id="stlegend"></div>
+      <p class="note" id="updated"></p>
+    </section>
+    <section class="grid2" id="mods"></section>
+    <section class="panel">
+      <h2 data-t="units"></h2>
+      <div class="unitbar"><select id="tunit"></select><input type="search" id="tq" autocomplete="off"></div>
+      <div class="legend" id="treelegend"></div>
+      <svg id="tree" viewBox="0 0 1000 520" role="img"></svg>
+      <p class="note" data-t="tree_note"></p>
+    </section>
+    <section class="panel">
+      <div class="head"><h2 data-t="history"></h2><span class="num" id="histsum"></span></div>
+      <svg id="hist" role="img"></svg>
+    </section>
+    <section class="panel" id="explorer">
+      <div class="head"><h2 data-t="functions"></h2><span class="num" id="fncount"></span></div>
+      <div class="tools">
+        <input type="search" id="q" autocomplete="off">
+        <select id="fmod"></select>
+        <div class="chips" id="fchips"></div>
+      </div>
+      <div class="tablebox"><table id="ftable"></table></div>
+      <div><button type="button" class="btn" id="more" data-t="more"></button></div>
+    </section>
+  </main>
+
+  <main id="notas" class="view" hidden>
+    <section class="panel">
+      <h2 data-t="notes_title"></h2>
+      <p class="note" data-t="notes_note"></p>
+      <div class="notes" id="notelist"></div>
+    </section>
+  </main>
+
+  <footer data-t="footer"></footer>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const REPO = "HopeAero/MLBPowerPros2008Recomp";
+const T = {
+  es: { releases: "Descargas", tab_roadmap: "Roadmap", tab_bugs: "Bugs", tab_decomp: "Decomp", tab_notes: "Notas",
+    done: "Hecho", doing: "En progreso", planned: "Planeado", next: "Próxima versión", short: "corto plazo", mid: "mediano plazo", long: "largo plazo",
+    bugs_title: "Bugs reportados", is_open: "Abierto", is_closed: "Cerrado", comments: "comentarios", report: "Reportar un bug", loading: "Cargando…", all: "Todos", open: "Abiertos", closed: "Cerrados",
+    bugs_note: "Se leen en vivo de los Issues de GitHub con la etiqueta bug.", no_bugs: "Ningún bug en esta vista.",
+    bugs_err: "GitHub no respondió (límite de consultas por hora). Mira los Issues directamente:",
+    dd_title: "MLB Power Pros 2008 está decompilado al {p} %", dd_sub: "{n} de {t} funciones del juego exactas byte a byte",
+    code: "Código", code_note: "verde claro: código decompilado en parte, según su %.",
+    tfilter: "Filtrar, p. ej.: 'text_0064 <70% >10kb'", units: "Unidades", history: "Historial", functions: "Funciones",
+    st: ["Exacta byte a byte", "Decompilada en parte", "Sin decompilar", "Sin fuente", "SDK de Nintendo"],
+    tree_note: "Cada rectángulo es un archivo del decomp; su área es su código y el color, cuánto ya coincide byte a byte. Toca uno para filtrar la tabla.",
+    updated: "Actualizado", search: "Buscar por nombre, dirección o descripción…", allmods: "Todos los módulos",
+    name: "Función", addr: "Dirección", unit: "Unidad", size: "Tamaño", status: "Estado", pct: "%", desc: "Qué hace",
+    more: "Mostrar más", shown: "mostradas", functions_n: "funciones", of: "de",
+    exact_fn: "funciones exactas", notes_title: "Notas de funciones",
+    notes_note: "Qué hace cada función identificada, agrupadas por área. Se van agregando a medida que avanza la ingeniería inversa.",
+    area: { ui: "Interfaz y pantallas", memory: "Memoria", match: "Partido", season: "Temporada", draft: "Draft", roster: "Plantillas y traspasos", life: "MLB Life" },
+    latest: "Última versión", footer: "Sin código ni datos del juego: solo nombres, tamaños y porcentajes del decomp. Necesitas tu propia copia del juego." },
+  en: { releases: "Downloads", tab_roadmap: "Roadmap", tab_bugs: "Bugs", tab_decomp: "Decomp", tab_notes: "Notes",
+    done: "Done", doing: "In progress", planned: "Planned", next: "Next version", short: "short term", mid: "mid term", long: "long term",
+    bugs_title: "Reported bugs", is_open: "Open", is_closed: "Closed", comments: "comments", report: "Report a bug", loading: "Loading…", all: "All", open: "Open", closed: "Closed",
+    bugs_note: "Read live from GitHub Issues labelled bug.", no_bugs: "No bugs in this view.",
+    bugs_err: "GitHub did not answer (hourly request limit). See the Issues directly:",
+    dd_title: "MLB Power Pros 2008 is {p}% decompiled", dd_sub: "{n} of {t} game functions byte-exact",
+    code: "Code", code_note: "light green: partly decompiled code, weighted by its %.",
+    tfilter: "Filter, e.g.: 'text_0064 <70% >10kb'", units: "Units", history: "History", functions: "Functions",
+    st: ["Byte-exact", "Partly decompiled", "Not started", "No source", "Nintendo SDK"],
+    tree_note: "Each rectangle is a decomp file; its area is its code and its colour how much of it already matches byte for byte. Tap one to filter the table.",
+    updated: "Updated", search: "Search by name, address or description…", allmods: "All modules",
+    name: "Function", addr: "Address", unit: "Unit", size: "Size", status: "Status", pct: "%", desc: "What it does",
+    more: "Show more", shown: "shown", functions_n: "functions", of: "of",
+    exact_fn: "exact functions", notes_title: "Function notes",
+    notes_note: "What each identified function does, grouped by area. More are added as the reverse engineering goes on.",
+    area: { ui: "UI and screens", memory: "Memory", match: "Match", season: "Season", draft: "Draft", roster: "Rosters and trades", life: "MLB Life" },
+    latest: "Latest version", footer: "No game code or data: only decomp names, sizes and percentages. You need your own copy of the game." },
+};
+let lang = "es";
+try { lang = localStorage.getItem("lang") || (navigator.language.startsWith("es") ? "es" : "en"); } catch { }
+const t = k => T[lang][k];
+const loc = () => lang === "es" ? "es-ES" : "en-US";
+const num = v => v.toLocaleString(loc(), { useGrouping: "always" });
+const pctf = (a, b, d = 2) => (b ? 100 * a / b : 0).toLocaleString(loc(), { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const kb = b => (b / 1024).toLocaleString(loc(), { maximumFractionDigits: 1 }) + " KB";
+const $ = id => document.getElementById(id);
+const ST_VARS = ["--exact", "--partial", "--todo", "--nosrc", "--sdk"];
+let R = null, D = null, issues = null, bugFilter = "open", latest = null;
+
+// ---------- language and tabs ----------
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach(e => e.textContent = t(e.dataset.t));
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  $("q").placeholder = t("search");
+  $("latest").textContent = latest ? `${t("latest")}: ${latest}` : "";
+  if (R) drawRoadmap();
+  drawBugs();
+  if (D) drawDecomp();
+}
+document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => {
+  lang = b.dataset.lang; try { localStorage.setItem("lang", lang); } catch { } applyLang();
+});
+function route() {
+  const id = ["roadmap", "bugs", "decomp", "notas"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "roadmap";
+  document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== id);
+  document.querySelectorAll("#nav a").forEach(a => a.hash === "#" + id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  if (id === "decomp" && D) drawHist();
+  if (id === "bugs" && !issues) loadBugs();
+}
+addEventListener("hashchange", route);
+
+// ---------- roadmap ----------
+function drawRoadmap() {
+  const col = s => R.items.filter(i => i.state === s);
+  const card = i => `<div class="card"><span class="t">${esc(i.title[lang])}</span>
+    ${i.detail ? `<p>${esc(i.detail[lang])}</p>` : ""}
+    ${i.version ? `<span class="tag" style="text-transform:none">${esc(i.version)}</span>` : i.size ? `<span class="tag">${t(i.size)}</span>` : ""}</div>`;
+  const colors = { doing: "var(--accent)", planned: "var(--muted)", done: "var(--open)" };
+  $("cols").innerHTML = ["doing", "planned", "done"].map(s => `<div class="col">
+    <div class="head"><h2><span class="dot" style="background:${colors[s]}"></span> ${t(s)}</h2><span class="num">${col(s).length}</span></div>
+    ${s === "doing" ? `<p class="note">${t("next")}</p>` : ""}${col(s).map(card).join("")}</div>`).join("");
+}
+
+// ---------- bugs (live) ----------
+async function loadBugs() {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/issues?labels=bug&state=all&per_page=100`);
+    if (!r.ok) throw new Error(r.status);
+    issues = (await r.json()).filter(i => !i.pull_request);
+  } catch { issues = "error"; }
+  drawBugs();
+}
+function drawBugs() {
+  $("bugchips").innerHTML = ["open", "closed", "all"].map(k =>
+    `<button type="button" data-k="${k}" aria-pressed="${k === bugFilter}">${t(k)}${Array.isArray(issues) ?
+      " · " + (k === "all" ? issues.length : issues.filter(i => i.state === k).length) : ""}</button>`).join("");
+  $("bugchips").querySelectorAll("button").forEach(b => b.onclick = () => { bugFilter = b.dataset.k; drawBugs(); });
+  if (!issues) return;
+  if (issues === "error") {
+    $("issues").innerHTML = `<p class="err">${t("bugs_err")} <a href="https://github.com/${REPO}/issues?q=label%3Abug">github.com/${REPO}/issues</a></p>`;
+    return;
+  }
+  const list = issues.filter(i => bugFilter === "all" || i.state === bugFilter);
+  const day = s => new Date(s).toLocaleDateString(loc(), { day: "numeric", month: "short", year: "numeric" });
+  $("issues").innerHTML = list.length ? list.map(i => `<div class="issue">
+    <span class="state ${i.state}">${t("is_" + i.state)}</span>
+    <a href="${esc(i.html_url)}">${esc(i.title)}</a><span class="num">#${i.number}</span>
+    <div class="meta num">${day(i.created_at)} · ${esc(i.user?.login)}${i.comments ? ` · ${i.comments} ${t("comments")}` : ""}
+      <span class="labels">${i.labels.filter(l => l.name !== "bug").map(l => `<span class="lbl">${esc(l.name)}</span>`).join("")}</span></div>
+  </div>`).join("") : `<p class="num">${t("no_bugs")}</p>`;
+}
+fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then(r => r.ok ? r.json() : null)
+  .then(j => { if (j) { latest = j.tag_name; $("latest").textContent = `${t("latest")}: ${latest}`; } }).catch(() => { });
+
+// ---------- decomp ----------
+let F = [], units = [], filter = { q: "", st: -1, mod: "", unit: -1 }, sort = { k: "size", dir: -1 }, shown = 50;
+function addr(name) {  // fn_8001A7B0 -> 0x8001A7B0; fn_1_X -> REL loaded at 0x80575654 + X
+  let m = /^fn_([0-9A-F]{8})$/i.exec(name);
+  if (m) return "0x" + m[1].toUpperCase();
+  m = /^fn_1_([0-9A-F]+)$/i.exec(name);
+  return m ? "0x" + (0x80575654 + parseInt(m[1], 16)).toString(16).toUpperCase() : "";
+}
+function prep() {
+  units = D.units.map(([n, mod]) => ({ n, mod, size: 0, gb: 0, mb: 0, t: 0, m: 0, sdk: 0 }));
+  F = D.fns.map(([name, u, size, st, p]) => {
+    const U = units[u]; U.size += size;
+    if (st === 4) U.sdk++; else { U.gb += size; U.t++; if (st === 0) { U.mb += size; U.m++; } }
+    return { name, u, size, st, p, a: addr(name), d: D.desc[name] };
+  });
+}
+function unitColor(u) {  // decomp.dev look: blue at 0 %, green at 100 %
+  if (!u.gb) return "var(--sdk)";
+  const k = Math.round(100 * u.mb / u.gb);
+  return `color-mix(in oklab, var(--blue) ${100 - k}%, var(--green))`;
+}
+function unitFilter(text) {  // "text_0064 <70% >10kb": words match the unit name, the rest bound % and size
+  const tests = [];
+  for (const w of text.toLowerCase().split(/\s+/).filter(Boolean)) {
+    const m = /^([<>])(\d+(?:\.\d+)?)(%|kb|b)?$/.exec(w);
+    if (!m) { tests.push(u => u.n.toLowerCase().includes(w)); continue; }
+    const v = +m[2], cmp = m[1] === "<" ? (a, b) => a < b : (a, b) => a > b;
+    tests.push(m[3] === "%" ? u => u.gb && cmp(100 * u.mb / u.gb, v) : m[3] === "b" ? u => cmp(u.size, v) : u => cmp(u.size / 1024, v));
+  }
+  return u => tests.every(f => f(u));
+}
+function squarify(vals, x, y, w, h) {
+  const out = [];
+  while (vals.length) {
+    const side = Math.min(w, h), s2 = side * side;
+    const worst = r => { const s = r.reduce((a, b) => a + b, 0); return Math.max(...r.map(v => Math.max(s2 * v / s / s, s * s / (s2 * v)))); };
+    const row = [vals[0]];
+    while (row.length < vals.length && worst([...row, vals[row.length]]) <= worst(row)) row.push(vals[row.length]);
+    const s = row.reduce((a, b) => a + b, 0);
+    if (w >= h) { const cw = s / h; let yy = y; for (const v of row) { out.push([x, yy, cw, v / cw]); yy += v / cw; } x += cw; w -= cw; }
+    else { const rh = s / w; let xx = x; for (const v of row) { out.push([xx, y, v / rh, rh]); xx += v / rh; } y += rh; h -= rh; }
+    vals = vals.slice(row.length);
+  }
+  return out;
+}
+let treeKey = "all", treeQ = "";
+function drawTree() {
+  const W = 1000, H = 520, tree = $("tree"), keep = unitFilter(treeQ);
+  const idx = units.map((u, i) => i).filter(i => (treeKey === "all" || units[i].mod === treeKey) && keep(units[i]))
+    .sort((a, b) => units[b].size - units[a].size);
+  const tot = idx.reduce((s, i) => s + units[i].size, 0);
+  const rects = tot ? squarify(idx.map(i => units[i].size * W * H / tot), 0, 0, W, H) : [];
+  tree.innerHTML = rects.map(([x, y, w, h], k) => { const g = w > 3 && h > 3 ? .5 : 0;  // flat tiles, thin gap
+    return `<rect x="${x + g}" y="${y + g}" width="${Math.max(w - 2 * g, .1)}" height="${Math.max(h - 2 * g, .1)}" rx="${g ? 1.5 : 0}" style="fill:${unitColor(units[idx[k]])}" data-i="${idx[k]}"/>`; }).join("");
+}
+const tip = $("tip");
+function showTip(html, cx, cy) {
+  tip.innerHTML = html; tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(cx + 14, innerWidth - r.width - 8) + "px";
+  tip.style.top = (cy + 14 + r.height > innerHeight ? cy - r.height - 10 : cy + 14) + "px";
+}
+let hot = null;
+$("tree").addEventListener("pointermove", e => {
+  const r = e.target.closest("rect");
+  if (hot && hot !== r) hot.classList.remove("hot");
+  if (!r) { tip.hidden = true; return; }
+  hot = r; r.classList.add("hot");
+  const u = units[r.dataset.i];
+  showTip(`<b>${esc(u.n)}</b><div class="num">${u.mod} · ${kb(u.size)}</div>` + (u.gb ?
+    `<div>${pctf(u.mb, u.gb)} % · ${num(u.m)} / ${num(u.t)} ${t("exact_fn")}</div>` : `<div>${t("st")[4]}</div>`), e.clientX, e.clientY);
+});
+$("tree").addEventListener("pointerleave", () => { tip.hidden = true; hot?.classList.remove("hot"); });
+$("tree").addEventListener("click", e => {
+  const r = e.target.closest("rect"); if (!r) return;
+  filter.unit = +r.dataset.i; shown = 50; drawTable(); $("explorer").scrollIntoView({ behavior: "smooth" });
+});
+
+function drawHist() {
+  const hist = $("hist"), game = F.filter(f => f.st !== 4).reduce((s, f) => s + f.size, 0);
+  const days = D.history.map(([d, f, b]) => ({ d: new Date(d + "T12:00"), f, p: 100 * b / game }));
+  const W = hist.clientWidth || 800, H = 220, L = 44, Rr = 12, Tt = 12, B = 28;
+  hist.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (!days.length) { hist.innerHTML = ""; return; }
+  const fmt = d => d.toLocaleDateString(loc(), { day: "numeric", month: "short" });
+  $("histsum").textContent = `${fmt(days[0].d)} – ${fmt(days.at(-1).d)}`;
+  const t0 = +days[0].d, t1 = Math.max(+days.at(-1).d, t0 + 1), top = Math.max(5, Math.ceil(days.at(-1).p / 10) * 10);
+  const X = d => L + (W - L - Rr) * (d - t0) / (t1 - t0), Y = p => Tt + (H - Tt - B) * (1 - p / top);
+  let s = "";
+  for (let p = 0; p <= top; p += top > 20 ? 10 : 5)
+    s += `<line class="grid" x1="${L}" x2="${W - Rr}" y1="${Y(p)}" y2="${Y(p)}"/><text x="${L - 8}" y="${Y(p) + 4}" text-anchor="end">${p} %</text>`;
+  const step = Math.ceil(days.length / Math.max(1, Math.floor((W - L - Rr) / 70)));
+  const last = X(days.at(-1).d);  // keep the last date; drop a stepped one that would touch it
+  days.forEach((d, i) => { if (i === days.length - 1 || (i % step === 0 && last - X(d.d) > 60))
+    s += `<text x="${X(d.d)}" y="${H - 8}" text-anchor="${i === days.length - 1 && i ? "end" : i ? "middle" : "start"}">${fmt(d.d)}</text>`; });
+  const line = days.map((d, i) => `${i ? "L" : "M"}${X(d.d)},${Y(d.p)}`).join("");
+  s += `<path d="${line}L${X(days.at(-1).d)},${Y(0)}L${X(days[0].d)},${Y(0)}Z" fill="var(--green)" fill-opacity=".16"/>`;
+  s += `<path d="${line}" fill="none" stroke="var(--green)" stroke-width="2" stroke-linejoin="round"/>`;
+  hist.innerHTML = s;
+  hist.onpointermove = ev => {
+    const mx = ev.clientX - hist.getBoundingClientRect().left;
+    let k = 0; days.forEach((d, i) => { if (Math.abs(X(d.d) - mx) < Math.abs(X(days[k].d) - mx)) k = i; });
+    showTip(`<b>${fmt(days[k].d)}</b><div>${pctf(days[k].p, 100)} %</div><div class="num">${num(days[k].f)} ${t("exact_fn")}</div>`, ev.clientX, ev.clientY);
+  };
+  hist.onpointerleave = () => tip.hidden = true;
+}
+
+function drawDecomp() {
+  const game = F.filter(f => f.st !== 4), gb = game.reduce((s, f) => s + f.size, 0);
+  const cnt = [0, 1, 2, 3, 4].map(s => F.filter(f => f.st === s).length);
+  const exactB = game.filter(f => f.st === 0).reduce((s, f) => s + f.size, 0);
+  const fuzzyB = game.filter(f => f.st === 1).reduce((s, f) => s + f.size * f.p / 100, 0);  // partial code weighted by its %
+  const mb = (gb / 1048576).toLocaleString(loc(), { maximumFractionDigits: 2 });
+  $("ddtitle").textContent = t("dd_title").replace("{p}", pctf(exactB, gb));
+  $("ddsub").textContent = t("dd_sub").replace("{n}", num(cnt[0])).replace("{t}", num(game.length));
+  $("codelabel").innerHTML = `${t("code")} <small>(${mb} MB)</small>`;
+  $("fnlabel").innerHTML = `${t("functions")} <small>(${num(game.length)})</small>`;
+  const seg = (cls, part, whole, title) => `<i class="${cls}" style="width:${100 * part / whole}%" title="${esc(title)}"></i>`;
+  $("codebar").innerHTML = seg("g", exactB, gb, `${t("st")[0]} · ${pctf(exactB, gb)} %`) + seg("gs", fuzzyB, gb, `${t("st")[1]} · ${pctf(fuzzyB, gb)} %`);
+  $("fnbar").innerHTML = seg("b", cnt[0], game.length, `${t("st")[0]} · ${num(cnt[0])}`) + seg("bs", cnt[1], game.length, `${t("st")[1]} · ${num(cnt[1])}`);
+  $("stlegend").innerHTML = [0, 1, 2, 3, 4].map(s => `<span><i style="background:var(${ST_VARS[s]})"></i>${t("st")[s]} · ${num(cnt[s])}${s < 4 ? ` (${pctf(cnt[s], game.length, 1)} %)` : ""}</span>`).join("");
+  $("updated").textContent = `${t("updated")} ${D.exported} · ${t("code_note")}`;
+  const mods = [...new Set(units.map(u => u.mod))];
+  $("mods").innerHTML = mods.map(m => { const us = units.filter(u => u.mod === m), s = k => us.reduce((a, u) => a + u[k], 0);
+    return `<div class="panel"><div class="head"><h3>${m}</h3><span class="num">${pctf(s("mb"), s("gb"))} %</span></div>
+      <div class="bar-row"><div class="bar-head"><span>${t("exact_fn")}</span><span class="num">${num(s("m"))} / ${num(s("t"))}</span></div>
+      <div class="track"><div class="fill" style="width:${100 * s("mb") / s("gb")}%"></div></div></div>
+      <div class="num">${kb(s("mb"))} / ${kb(s("gb"))}</div></div>`; }).join("");
+  $("tunit").innerHTML = ["all", ...mods].map(k => `<option value="${k}" ${k === treeKey ? "selected" : ""}>${k === "all" ? t("all") : k}</option>`).join("");
+  $("tq").placeholder = t("tfilter");
+  $("treelegend").innerHTML = `<span>0 % <b class="gradkey"></b> 100 %</span><span><i style="background:var(--sdk)"></i>${t("st")[4]}</span>`;
+  drawTree(); drawHist();
+  $("fmod").innerHTML = `<option value="">${t("allmods")}</option>` + mods.map(m => `<option ${filter.mod === m ? "selected" : ""}>${m}</option>`).join("");
+  $("fchips").innerHTML = [-1, 0, 1, 2, 3, 4].map(s => `<button type="button" data-s="${s}" aria-pressed="${s === filter.st}">${s < 0 ? t("all") : t("st")[s]}</button>`).join("");
+  $("fchips").querySelectorAll("button").forEach(b => b.onclick = () => { filter.st = +b.dataset.s; shown = 50; drawDecomp(); });
+  drawTable(); drawNotes();
+}
+function drawTable() {
+  const q = filter.q.trim().toLowerCase();
+  let list = F.filter(f => (filter.st < 0 || f.st === filter.st) && (!filter.mod || units[f.u].mod === filter.mod) &&
+    (filter.unit < 0 || f.u === filter.unit) &&
+    (!q || f.name.toLowerCase().includes(q) || f.a.toLowerCase().includes(q) || (f.d && (f.d.es + " " + f.d.en).toLowerCase().includes(q))));
+  const key = { name: f => f.name, size: f => f.size, p: f => f.p, st: f => f.st, unit: f => units[f.u].n }[sort.k];
+  list.sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * sort.dir);
+  const unitChip = filter.unit >= 0 ? ` · ${esc(units[filter.unit].n)} <button type="button" class="btn" id="clearunit">✕</button>` : "";
+  $("fncount").innerHTML = `${num(Math.min(shown, list.length))} ${t("of")} ${num(list.length)} ${t("functions_n")}${unitChip}`;
+  $("clearunit")?.addEventListener("click", () => { filter.unit = -1; drawTable(); });
+  const th = (k, label, r) => `<th class="${r ? "r" : ""}"><button type="button" data-k="${k}">${label}${sort.k === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
+  $("ftable").innerHTML = `<thead><tr>${th("name", t("name"))}<th>${t("addr")}</th>${th("unit", t("unit"))}${th("size", t("size"), 1)}${th("st", t("status"))}${th("p", t("pct"), 1)}<th>${t("desc")}</th></tr></thead><tbody>` +
+    list.slice(0, shown).map(f => `<tr><td class="mono">${esc(f.name)}</td><td class="mono">${f.a}</td><td class="mono">${esc(units[f.u].n)}</td>
+      <td class="r">${num(f.size)} B</td><td><span class="pill s${f.st}">${t("st")[f.st]}</span></td>
+      <td class="r">${f.st === 4 ? "" : `<span class="mini"><i style="width:${f.p}%"></i></span>${f.p.toLocaleString(loc(), { maximumFractionDigits: 1 })}`}</td>
+      <td class="desc">${f.d ? esc(f.d[lang]) : ""}</td></tr>`).join("") + "</tbody>";
+  $("ftable").querySelectorAll("th button").forEach(b => b.onclick = () => {
+    sort = { k: b.dataset.k, dir: sort.k === b.dataset.k ? -sort.dir : (b.dataset.k === "name" || b.dataset.k === "unit" ? 1 : -1) }; drawTable(); });
+  $("more").hidden = shown >= list.length;
+}
+$("tunit").addEventListener("change", e => { treeKey = e.target.value; drawTree(); });
+$("tq").addEventListener("input", e => { treeQ = e.target.value; drawTree(); });
+$("q").addEventListener("input", e => { filter.q = e.target.value; shown = 50; drawTable(); });
+$("fmod").addEventListener("change", e => { filter.mod = e.target.value; shown = 50; drawTable(); });
+$("more").onclick = () => { shown += 100; drawTable(); };
+function drawNotes() {
+  const by = {};
+  for (const f of F) if (f.d) (by[f.d.area] ??= []).push(f);
+  $("notelist").innerHTML = Object.keys(T[lang].area).filter(a => by[a]).map(a => `<div><h3>${t("area")[a]}</h3><dl>` +
+    by[a].map(f => `<dt>${esc(f.name)} <span class="pill s${f.st}">${f.st === 0 ? "100 %" : f.st === 1 ? f.p + " %" : t("st")[f.st]}</span></dt><dd>${esc(f.d[lang])} <span class="num">${f.a}</span></dd>`).join("") +
+    "</dl></div>").join("");
+}
+new ResizeObserver(() => { if (D && !$("decomp").hidden) drawHist(); }).observe($("hist"));
+
+// ---------- boot ----------
+applyLang(); route();
+fetch("roadmap.json").then(r => r.json()).then(j => { R = j; drawRoadmap(); });
+const getJSON = u => fetch(u).then(r => r.json());
+getJSON("decomp.json").then(j => Promise.all(j.parts.map(getJSON)).then(parts => {
+  D = j; D.fns = parts.flat(); prep(); drawDecomp(); }));
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "updated": "2026-12-10",
+  "items": [
+    {"state": "doing", "title": {"es": "Unificar todas las ramas en main y sacar la nueva versión", "en": "Merge every branch into main and ship the next version"}},
+    {"state": "doing", "title": {"es": "Estados guardados y modo desarrollador", "en": "Save states and developer mode"}, "detail": {"es": "F5/F7 guardar y cargar en plena partida; menú F10 desde DEVELOPER MODE en el launcher.", "en": "F5/F7 save and load mid-game; F10 menu from DEVELOPER MODE in the launcher."}},
+    {"state": "doing", "title": {"es": "Draft de hasta 10 rondas y retiros", "en": "Draft up to 10 rounds and retirements"}, "detail": {"es": "Edad y límite de retiro en Season Settings, rótulos de ronda nativos, retiro de agentes libres.", "en": "Retire age and limit in Season Settings, native round labels, free agent retirement."}},
+    {"state": "doing", "title": {"es": "Equipos de Success en Exhibición", "en": "Success teams in Exhibition"}, "detail": {"es": "Su propia fila en la grilla de equipos, con uniformes y caras.", "en": "Their own row in the team grid, with uniforms and faces."}},
+    {"state": "doing", "title": {"es": "Two-way en MLB Life: días de descanso, tienda y Practice Alone", "en": "MLB Life two-way: rest days, shop and Practice Alone"}},
+    {"state": "doing", "title": {"es": "Rosters de PowerUp+ en Dolphin", "en": "PowerUp+ rosters on Dolphin"}, "detail": {"es": "Parche Riivolution y exportación desde PowerUp+.", "en": "Riivolution patch and export from PowerUp+."}},
+    {"state": "doing", "title": {"es": "Ritmo de cuadros contra la pantalla", "en": "Frame pacing against the display"}, "detail": {"es": "Quita los tirones de la cámara al batear.", "en": "Removes the hit-camera judder."}},
+    {"state": "planned", "size": "short", "title": {"es": "El pitcher batea en modo Success", "en": "Pitcher bats in Success mode"}},
+    {"state": "planned", "size": "short", "title": {"es": "Elegir eventos al azar más fácil en Success", "en": "Easier random event pick in Success"}},
+    {"state": "planned", "size": "mid", "title": {"es": "Personajes de Success en MLB Life y Temporada", "en": "Success characters in MLB Life and Season"}, "detail": {"es": "En un equipo MLB existente, sin reemplazar un equipo entero.", "en": "On an existing MLB team, without replacing a whole team."}},
+    {"state": "planned", "size": "mid", "title": {"es": "Desafíos ABS (bola y strike automáticos)", "en": "ABS challenges (automated balls and strikes)"}},
+    {"state": "planned", "size": "long", "title": {"es": "Modo umpire", "en": "Umpire mode"}, "detail": {"es": "Pausa tras cada lanzamiento para cantar bola o strike. Necesita más decomp del motor del partido.", "en": "Pause after each pitch to call ball or strike. Needs more decomp of the match engine."}},
+    {"state": "planned", "size": "long", "title": {"es": "Parque de Little League", "en": "Little League park"}, "detail": {"es": "Bases a 60 pies y lomita a 46. Bloqueado hasta avanzar la decomp.", "en": "60 ft bases and a 46 ft mound. Blocked until the decomp is further along."}},
+    {"state": "planned", "size": "long", "title": {"es": "Renderizador nativo propio tras la decomp", "en": "Own native renderer after the decomp"}},
+    {"state": "done", "version": "v0.1.8.1", "title": {"es": "Arreglos de jugadores two-way en MLB Life", "en": "Two-way player fixes in MLB Life"}},
+    {"state": "done", "version": "v0.1.8", "title": {"es": "Actualizaciones desde el launcher; parques de OOTP en el editor de estadios", "en": "Updates from the launcher; OOTP parks in the stadium editor"}},
+    {"state": "done", "version": "v0.1.7", "title": {"es": "Postemporada de 12 equipos; marcas, logos y uniformes propios para equipos Arrange", "en": "12-team postseason; your own marks, logos and uniforms for Arrange teams"}},
+    {"state": "done", "version": "v0.1.6", "title": {"es": "Nombres nuevos de jugadores (callnames), optimizaciones de Switch en PC, gráficos más livianos", "en": "New player names (callnames), Switch optimizations on PC, lighter graphics"}},
+    {"state": "done", "version": "v0.1.5", "title": {"es": "Jugadores two-way (regla Ohtani), texturas mejoradas con IA", "en": "Two-way players (Ohtani rule), AI texture upscaling"}},
+    {"state": "done", "version": "v0.1.4", "title": {"es": "Calendarios reales de MLB, DH y ligas 15/15, contraseñas de jugadores", "en": "Real MLB schedules, DH and 15/15 leagues, player passwords"}},
+    {"state": "done", "version": "v0.1.3", "title": {"es": "Temporada más allá de 10 años, Linux y Steam Deck", "en": "Season mode past 10 seasons, Linux and Steam Deck"}},
+    {"state": "done", "version": "v0.1.2", "title": {"es": "Arreglo de los comentarios, partidas en uso, herramientas de estadios", "en": "Commentary fix, saves in use, stadium tools"}},
+    {"state": "done", "version": "v0.1.1", "title": {"es": "16:9 real, llenar pantalla, interpolación de cuadros", "en": "True 16:9, fill screen, frame interpolation"}},
+    {"state": "done", "version": "v0.1.0", "title": {"es": "Primera versión", "en": "First release"}}
+  ]
+}
