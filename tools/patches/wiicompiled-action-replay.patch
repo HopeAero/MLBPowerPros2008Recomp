@@ -1,6 +1,6 @@
 diff --git a/runtime/include/ar_catalog.h b/runtime/include/ar_catalog.h
 new file mode 100644
-index 0000000..0000000
+index 0000000..772b844
 --- /dev/null
 +++ b/runtime/include/ar_catalog.h
 @@ -0,0 +1,558 @@
@@ -663,7 +663,7 @@ index 0000000..a086d36
 +}  // namespace ActionReplay
 diff --git a/runtime/include/ar_editor.h b/runtime/include/ar_editor.h
 new file mode 100644
-index 0000000..0000000
+index 0000000..2898a7a
 --- /dev/null
 +++ b/runtime/include/ar_editor.h
 @@ -0,0 +1,383 @@
@@ -1052,7 +1052,7 @@ index 0000000..0000000
 +}  // namespace ActionReplay
 diff --git a/runtime/include/ar_interp.h b/runtime/include/ar_interp.h
 new file mode 100644
-index 0000000..0000000
+index 0000000..990809c
 --- /dev/null
 +++ b/runtime/include/ar_interp.h
 @@ -0,0 +1,24 @@
@@ -1082,7 +1082,7 @@ index 0000000..0000000
 +}  // namespace ActionReplay::Interp
 diff --git a/runtime/include/ar_runtime.h b/runtime/include/ar_runtime.h
 new file mode 100644
-index 0000000..0000000
+index 0000000..ccb89c9
 --- /dev/null
 +++ b/runtime/include/ar_runtime.h
 @@ -0,0 +1,51 @@
@@ -1138,10 +1138,10 @@ index 0000000..0000000
 +
 +}  // namespace ActionReplay
 diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
-index 1e078f3..4872378 100644
+index fbbc8a6..655ac39 100644
 --- a/runtime/include/runtime_config.h
 +++ b/runtime/include/runtime_config.h
-@@ -72,6 +72,9 @@ struct RuntimeUserConfig {
+@@ -77,6 +77,9 @@ struct RuntimeUserConfig {
      std::optional<bool> launcherOnStartup;
      // [mods] enabled: folder names under <exe dir>/mods that are switched on (mods.cpp).
      std::optional<std::vector<std::string>> enabledMods;
@@ -1151,7 +1151,7 @@ index 1e078f3..4872378 100644
      // [mods] native_roster: roster mods enter as unedited players instead of keeping PowerUp+'s
      // "Custom Player" switch (mods.cpp, launcher.cpp).
      std::optional<bool> nativeRoster;
-@@ -541,6 +544,9 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+@@ -558,6 +561,9 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
      config.showFps = FindConfigValue<bool>(document, "video", "show_fps");
      config.launcherOnStartup = FindConfigValue<bool>(document, "launcher", "show_on_startup");
      config.enabledMods = FindConfigValue<std::vector<std::string>>(document, "mods", "enabled");
@@ -1161,7 +1161,7 @@ index 1e078f3..4872378 100644
      config.nativeRoster = FindConfigValue<bool>(document, "mods", "native_roster");
      config.uiLanguage = FindConfigValue<std::string>(document, "ui", "language");
      config.textureReplacements = FindConfigValue<bool>(document, "video", "texture_replacements");
-@@ -824,6 +830,39 @@ inline bool SetEnabledMods(const std::vector<std::string>& ids) {
+@@ -841,6 +847,39 @@ inline bool SetEnabledMods(const std::vector<std::string>& ids) {
      return WriteSetting("mods", "enabled", list + "]");
  }
  
@@ -1203,7 +1203,7 @@ index 1e078f3..4872378 100644
      return WriteSetting("mods", "native_roster", value ? "true" : "false");
 diff --git a/runtime/src/ar_interp.cpp b/runtime/src/ar_interp.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..49a0c0e
 --- /dev/null
 +++ b/runtime/src/ar_interp.cpp
 @@ -0,0 +1,705 @@
@@ -1914,7 +1914,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/ar_runtime.cpp b/runtime/src/ar_runtime.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..ab1bdc4
 --- /dev/null
 +++ b/runtime/src/ar_runtime.cpp
 @@ -0,0 +1,314 @@
@@ -2234,7 +2234,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_805ED0F0.cpp b/runtime/src/hle/mlb/action_replay/ar_805ED0F0.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..331b79d
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_805ED0F0.cpp
 @@ -0,0 +1,17 @@
@@ -2257,7 +2257,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_805FF738.cpp b/runtime/src/hle/mlb/action_replay/ar_805FF738.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..3ac3cbf
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_805FF738.cpp
 @@ -0,0 +1,17 @@
@@ -2280,7 +2280,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_8061701C.cpp b/runtime/src/hle/mlb/action_replay/ar_8061701C.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..64dc9e0
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_8061701C.cpp
 @@ -0,0 +1,17 @@
@@ -2303,7 +2303,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_80641E2C.cpp b/runtime/src/hle/mlb/action_replay/ar_80641E2C.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..9a637be
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_80641E2C.cpp
 @@ -0,0 +1,17 @@
@@ -2326,7 +2326,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_80641E48.cpp b/runtime/src/hle/mlb/action_replay/ar_80641E48.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..3966382
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_80641E48.cpp
 @@ -0,0 +1,17 @@
@@ -2349,7 +2349,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_80641EB8.cpp b/runtime/src/hle/mlb/action_replay/ar_80641EB8.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..0aae6e1
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_80641EB8.cpp
 @@ -0,0 +1,17 @@
@@ -2372,7 +2372,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_8073EF40.cpp b/runtime/src/hle/mlb/action_replay/ar_8073EF40.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..3f4c633
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_8073EF40.cpp
 @@ -0,0 +1,17 @@
@@ -2395,7 +2395,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_8074D30C.cpp b/runtime/src/hle/mlb/action_replay/ar_8074D30C.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..8a39002
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_8074D30C.cpp
 @@ -0,0 +1,17 @@
@@ -2418,7 +2418,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_80750C44.cpp b/runtime/src/hle/mlb/action_replay/ar_80750C44.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..007bf12
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_80750C44.cpp
 @@ -0,0 +1,17 @@
@@ -2441,7 +2441,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_80751B14.cpp b/runtime/src/hle/mlb/action_replay/ar_80751B14.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..d953192
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_80751B14.cpp
 @@ -0,0 +1,17 @@
@@ -2464,7 +2464,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_8075AD7C.cpp b/runtime/src/hle/mlb/action_replay/ar_8075AD7C.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..93610ab
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_8075AD7C.cpp
 @@ -0,0 +1,17 @@
@@ -2487,7 +2487,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_8077B728.cpp b/runtime/src/hle/mlb/action_replay/ar_8077B728.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..3b16a95
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_8077B728.cpp
 @@ -0,0 +1,17 @@
@@ -2510,7 +2510,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_80783FE8.cpp b/runtime/src/hle/mlb/action_replay/ar_80783FE8.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..a15a907
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_80783FE8.cpp
 @@ -0,0 +1,17 @@
@@ -2533,7 +2533,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_807BBB28.cpp b/runtime/src/hle/mlb/action_replay/ar_807BBB28.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..9caa0b5
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_807BBB28.cpp
 @@ -0,0 +1,17 @@
@@ -2556,7 +2556,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_8085FD98.cpp b/runtime/src/hle/mlb/action_replay/ar_8085FD98.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..4b99132
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_8085FD98.cpp
 @@ -0,0 +1,17 @@
@@ -2579,7 +2579,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_80A1D220.cpp b/runtime/src/hle/mlb/action_replay/ar_80A1D220.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..46f10ed
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_80A1D220.cpp
 @@ -0,0 +1,17 @@
@@ -2602,7 +2602,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_80A233E8.cpp b/runtime/src/hle/mlb/action_replay/ar_80A233E8.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..cf9f7e3
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_80A233E8.cpp
 @@ -0,0 +1,17 @@
@@ -2625,7 +2625,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/action_replay/ar_80B76A9C.cpp b/runtime/src/hle/mlb/action_replay/ar_80B76A9C.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..42f4c23
 --- /dev/null
 +++ b/runtime/src/hle/mlb/action_replay/ar_80B76A9C.cpp
 @@ -0,0 +1,17 @@
@@ -2648,7 +2648,7 @@ index 0000000..0000000
 +#endif
 diff --git a/runtime/src/hle/mlb/pitcher_delivery.cpp b/runtime/src/hle/mlb/pitcher_delivery.cpp
 new file mode 100644
-index 0000000..0000000
+index 0000000..dfc056c
 --- /dev/null
 +++ b/runtime/src/hle/mlb/pitcher_delivery.cpp
 @@ -0,0 +1,156 @@
@@ -2809,10 +2809,11 @@ index 0000000..0000000
 +
 +#endif
 diff --git a/runtime/src/hle/vi.cpp b/runtime/src/hle/vi.cpp
-index 3c2a200..b16f6ff 100644
+index 1c0b8e5..c56f2a3 100644
 --- a/runtime/src/hle/vi.cpp
 +++ b/runtime/src/hle/vi.cpp
-@@ -1,5 +1,8 @@
+@@ -1,6 +1,9 @@
+ #include "save_state.h"
  #include "hle_stubs.h"
  #include "memory.h"
 +#if defined(WIICOMPILED_GAME_RL8E54)
@@ -2821,7 +2822,7 @@ index 3c2a200..b16f6ff 100644
  #include "abi_bridge.h"
  #include "guest_interrupt_context.h"
  #include "ppc_runtime.h"
-@@ -315,6 +318,10 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
+@@ -366,6 +369,10 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
          WriteGuestStateLocked();
      }
  
@@ -2833,7 +2834,7 @@ index 3c2a200..b16f6ff 100644
      // The retrace count has been incremented and written to guest memory.
      if (ctx) {
 diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
-index 9c6d739..de322b5 100644
+index 683fa2d..f4f7b36 100644
 --- a/runtime/src/launcher.cpp
 +++ b/runtime/src/launcher.cpp
 @@ -1,3 +1,7 @@
@@ -2844,7 +2845,7 @@ index 9c6d739..de322b5 100644
  // Pre-boot launcher in the style of the game's own menus: picks the graphics API and other settings
  // before the game starts. Drawn entirely with ImGui draw lists (procedural backdrop, glossy pills,
  // system fonts); no game assets are used. Everything it changes is read once at start-up, so a
-@@ -1376,14 +1380,16 @@ Result Run(int argc, char** argv) {
+@@ -1396,12 +1400,14 @@ Result Run(int argc, char** argv) {
                       "deja el montículo, como en las Grandes Ligas desde 2022. En la alineación, pon de abridor (PITCHER) "
                       "al jugador que está de DH: queda en los dos puestos, y el abridor que tenía el equipo pasa al "
                       "bullpen. Sirve en todos los modos con DH. Al crear un pitcher en MLB Career, el juego pregunta además "
@@ -2861,13 +2862,7 @@ index 9c6d739..de322b5 100644
                    YesNo(), RuntimeConfigFile::TwoWayPlayer(false) ? 1 : 0};
      twoWay.experimental = true;
      // Lighter graphics (hle/mlb/gfx_options.cpp): for weaker machines and the Switch, where batting with
-     // runners on and fouls or flies behind the catcher (the camera facing the stands) cost the most.
-     constexpr std::array<const char*, 3> kShadowModes{"full", "simple", "off"};
-@@ -1451,10 +1457,37 @@ Result Run(int argc, char** argv) {
-         {"AUDIO", {volume, mute}},
-         {Tr("CONTROLES", "CONTROLS"), {wiimote}},
-         {Tr("INTERFAZ", "INTERFACE"), {launcherOption, language}},
-         {Tr("MEJORAS", "ENHANCEMENTS"), {seasons, universalDh, modernLeagues, modernPostseason, arrangeMarks, twoWay}},
+@@ -1475,6 +1481,33 @@ Result Run(int argc, char** argv) {
      };
      tabs.push_back(std::move(modsTab));
      tabs.push_back(std::move(toolsTab));
@@ -2901,7 +2896,7 @@ index 9c6d739..de322b5 100644
      auto option = [&](int tab, int index) -> Option& { return tabs[static_cast<size_t>(tab)].options[static_cast<size_t>(index)]; };
      // MEJORAS' footer: what a new season will use with the enabled mods and these options.
      season_text::SeasonText seasonText;
-@@ -1507,7 +1540,24 @@ Result Run(int argc, char** argv) {
+@@ -1527,7 +1560,24 @@ Result Run(int argc, char** argv) {
      bool restart = false;
      bool languageChanged = false;
      auto apply = [&](int tab, int index) {
@@ -2927,7 +2922,7 @@ index 9c6d739..de322b5 100644
          if (o.mod == kOpenModsFolder) {
              OpenModsFolder();
              return;
-@@ -1744,6 +1794,11 @@ Result Run(int argc, char** argv) {
+@@ -1766,6 +1816,11 @@ Result Run(int argc, char** argv) {
          const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !updateOpen;
          if (settingsOpen) {
  #include "launcher_settings.inc"
@@ -3013,7 +3008,7 @@ index f5b2879..04adf75 100644
      ImGui::End();
      ImGui::PopFont(); ImGui::PopStyleColor(12); ImGui::PopStyleVar(7);
 diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
-index 67ea941..09ba563 100644
+index cc57465..876f47b 100644
 --- a/runtime/src/settings_overlay.cpp
 +++ b/runtime/src/settings_overlay.cpp
 @@ -1,4 +1,7 @@
@@ -3023,8 +3018,8 @@ index 67ea941..09ba563 100644
 +#endif
  #include "match_benchmark.h"
  #include "stadium_viewer.h"
- #include "season_probe.h"
-@@ -96,6 +99,9 @@ const char* GraphicsApiDisplayName() {
+ #include "debug_console.h"
+@@ -98,6 +101,9 @@ const char* GraphicsApiDisplayName() {
  }
  
  bool g_topBarVisible = false;
@@ -3034,7 +3029,7 @@ index 67ea941..09ba563 100644
  bool g_exitPromptOpen = false;
  bool g_rumbleEnabled = RuntimeConfigFile::RumbleEnabled(true);
  int g_controllerPort = 0;
-@@ -1515,6 +1521,12 @@ void DrawTopBar() {
+@@ -1522,6 +1528,12 @@ void DrawTopBar() {
          ImGui::EndMenu();
      }
  
@@ -3047,7 +3042,7 @@ index 67ea941..09ba563 100644
      const ImGuiStyle& style = ImGui::GetStyle();
      const float hideWidth = ImGui::CalcTextSize("Hide (F10)").x + style.FramePadding.x * 2.0f;
      const float exitWidth = ImGui::CalcTextSize("X").x + style.FramePadding.x * 2.0f;
-@@ -1734,6 +1746,9 @@ void Draw() noexcept {
+@@ -1747,6 +1759,9 @@ void Draw() noexcept {
      player_password::DrawNotice();
      modern_postseason::draw();
      DrawTopBar();
