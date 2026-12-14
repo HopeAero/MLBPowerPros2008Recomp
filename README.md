@@ -58,6 +58,12 @@ With the Setup, unzip the new one and press **REINSTALL**; the installed game is
 
 ![The Setup: choose your disc; no game files included](docs/media/setup-en.jpg)
 
+## Action Replay codes
+
+In-game, press **F10** and click **AR Codes**. The window lists the categories of the project's code sheet; pick one to see its codes. A code with fixed lines is a checkbox. A code that needs values (abilities, items, money and so on) has **Edit**: tick the lines to set, pick or type each value, then **Save and turn on**. The **Enable Action Replay** switch at the top pauses every code and keeps your selections. The launcher's **Settings > Enhancements > Action Replay Codes** lists the same codes.
+
+The codes come only from the code sheet: they are built into the game (`tools/action-replay`, see its README to update them), and `ActionReplay.ini` is no longer read. Codes that rewrite game instructions work on PC too: the game functions they patch run through a small interpreter while the code is on.
+
 **Linux and Steam Deck** (experimental): no Setup window yet; one script does the same from a clone of this repository, then add the game to Steam as a non-Steam game:
 
 ```sh

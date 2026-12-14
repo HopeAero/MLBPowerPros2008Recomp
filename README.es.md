@@ -58,6 +58,12 @@ Con el Setup, descomprime el nuevo y pulsa **REINSTALAR**; el juego instalado so
 
 ![El Setup: elige tu disco; no incluye nada del juego](docs/media/setup-es.jpg)
 
+## Códigos Action Replay
+
+Durante el juego, pulsa **F10** y haz clic en **AR Codes**. La ventana muestra las categorías de la hoja de códigos del proyecto; elige una para ver sus códigos. Un código de líneas fijas es una casilla. Un código que necesita valores (habilidades, objetos, dinero, etc.) tiene **Edit**: marca las líneas que quieres fijar, elige o escribe cada valor y pulsa **Save and turn on**. El interruptor **Enable Action Replay** de arriba pausa todos los códigos y conserva tus selecciones. **Ajustes > Mejoras > Códigos Action Replay** del launcher muestra los mismos códigos.
+
+Los códigos salen solo de la hoja de códigos: van incluidos en el juego (`tools/action-replay`, su README explica cómo actualizarlos) y `ActionReplay.ini` ya no se lee. Los códigos que reescriben instrucciones del juego también funcionan en PC: las funciones del juego que modifican se ejecutan con un pequeño intérprete mientras el código está activo.
+
 **Linux y Steam Deck** (experimental): todavía sin ventana de Setup; un script hace lo mismo desde un clon de este repositorio, y luego se añade el juego a Steam como juego que no es de Steam:
 
 ```sh
