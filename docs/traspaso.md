@@ -2,6 +2,81 @@
 
 Estado para la próxima sesión o IA. Se sobrescribe al cerrar cada tanda de trabajo; el historial está en `git log -p docs/traspaso.md`. Las secciones de abajo son notas por fase de sesiones anteriores.
 
+## Contratos de MLB Life, estadios de mods en Temporada, Success y Arrange siempre activos, códigos AR (12–14 de diciembre de 2026)
+
+- **Cadena:** `wiicompiled-action-replay` (traído de `main`, PR #16) va ahora antes de `wiicompiled-minor-leagues`,
+  que se regeneró encima con `local/tmp/regen_patch.sh` (la cadena completa reconstruida = árbol de trabajo, reverse
+  check limpio). Natives nuevos o quitados obligan a `emit-build-shards` antes de compilar (ver `docs/trampas.md`).
+- **Contratos de MLB Life** (`season_contracts.cpp`, `options_row.cpp`): fila CONTRACTS en el SYSTEM de Life
+  (Original / The Show / Modern, `[life] contract_years` / `contract_salary`, diseños de 10 y 14 filas, izquierda y
+  derecha como las filas del juego). Renovación y agencia libre hasta 15 años con tope de 65.000 (miles); años según
+  edad y rendimiento (`LifeOfferYears`). Probado con las partidas del usuario (copias en
+  `local/analysis/life-renewal/nand` casilla 2 y `local/analysis/life-fa/nand` casilla 3). Los natives que envuelven al
+  original guardan y devuelven su `r3` (el error de $0 / 0 años).
+- **Calendario de Life de noche:** `life_calendar.cpp` (`0x809BAFA4` devuelve 1) deja saltar días con partido o turno
+  de noche.
+- **Estadios de mods como estadio de casa** (`arrange_stadium.cpp`, `new_stadiums.cpp`, `stadium_banner.cpp`): HOME
+  STADIUM de Arrange añade los estadios de los mods activos con su nombre (`mods::StadiumNameRow`, 256 × 32) y su
+  foto; la elección del hueco va en el bloque de Arrange de la partida principal (versión 4, `0xD2A00`); al crear la
+  temporada el hueco de Temporada guarda el mod en `<partida>.stadiums` y `GetStadiumFiles` carga el mod en los
+  partidos de casa. TEAM STADIUM de Original Team muestra el nombre del mod (`0x8059B488`).
+- **Equipos de Success** (siempre activos, sin opción en MEJORAS): X Stadium Info en Team Entry abre HOME STADIUM
+  para el equipo (hueco falso, elección en `UserData/arrange/success_stadiums.txt`); por defecto Green Apples en el 35
+  y Golden Apples en el 36. Icono y nombre correctos en Team Entry y Team Select (`0x80BE1070`, `0x80BE123C`).
+- **Marcas y logotipos PNG de Arrange:** siempre activos, sin opción en MEJORAS (el juego crea las carpetas).
+- **Decomp** (repo privado subido): `fn_1_63BED8`, `fn_1_69ED24`, `fn_1_5FE4B0`, `fn_1_5FE3E8`, `fn_1_5D4CEC`,
+  `fn_1_52E48` al 100 %; notas en la app para las abiertas.
+- **Sondas:** `local/analysis/arrange-stadium/` (`boot_arrange.sh`, `pick_polo.sh`, `season_polo.sh`,
+  `to_office.sh`, `home_game.sh`, `team_entry.sh`, `success_pick.sh`, `success_season.sh`); `live.py` acepta
+  `LIFECONTRACTS=años,sueldo`; el benchmark acepta un número de estadio (`WIICOMPILED_MATCH_BENCH_STADIUM=35`).
+- **Falta:** probar el Expansion Team de MLB Life en HOME STADIUM; un partido con códigos AR; la Switch con la
+  cadena nueva.
+
+## Ligas AA y A, crecimiento, contratos largos y cabecera (11 de diciembre de 2026)
+
+- **Parche nuevo `wiicompiled-minor-leagues`** (último de `tools/wiicompiled-translate.ps1`; generado sobre la cadena
+  limpia sin rebind con `local/tmp/mkpatch.sh`: t0 = cadena, t1 = t0 + rebind; la cadena completa reconstruida desde
+  cero deja t1 igual al árbol de trabajo). Archivos: `minor_league.{h,cpp}`, `minor_league_ui.cpp`,
+  `minor_labels.inc`, `season_growth.cpp`, `season_contracts.cpp`, `season_header.cpp`, `menu_label.inc`, test
+  `mkw_minor_league_tests`, y ganchos en `nand_isfs.cpp`, `nand_api.cpp`, `season_cap.cpp`, `season_schedule.cpp`,
+  `season_draft.cpp`, `game_heaps.cpp`, `options_row.cpp`, `runtime_config.h`, `vi.cpp`. Seis immediates nuevos en
+  `config/wiicompiled/rl8e54.yml` (contratos): hace falta volver a traducir (`wiicompiled-translate.ps1` sin `-Fresh`,
+  ~1 min). `wiicompiled-season-retire.patch` lleva además el arreglo del nivel tras un movimiento (10/12).
+- **AA y A** (diseño en `docs/roadmap/aa-a.md`): almacén nativo `<partida>.minors`, draft a A (picks del usuario con
+  ids fantasma), la CPU baja a AA en vez de liberar, ascensos y retiros anuales; pantalla de plantilla (264) con
+  pares MLB|AAA → AAA|AA → AA|A (L/R, «L R Level Change» en la barra, rótulos AA/A pintados, ficha del jugador y panel
+  MLB correctos en todos los pares, ayuda con 3.ª página).
+- **Crecimiento:** el juego hace crecer a la CPU (`fn_1_5FB3F0`) y al usuario (`fn_1_688128`), nunca a AA/A. AA y A
+  usan la regla de la CPU en el mismo momento (nativo de `fn_1_5FB384`), y `fn_1_5FB9B8` es nativa con sus tres fallos
+  corregidos para todos (decisión del usuario). `MLBPP_MINORS_GROW_TEST=N` hace N pasadas al abrir la plantilla.
+- **Contratos** (fila CONTRACTS de SEASON SETTINGS: Original 5/30.000, The Show 15/35.000, Modern 15/65.000;
+  `[season] contract_years` / `contract_salary`): diálogo hasta 15 años y 65.000 con el botón de años de dos
+  casillas, renovación nativa (`fn_1_5C7868`) con tope configurable, tope de MLB Life. La CPU sigue en 1–5 años.
+- **Oficina (212):** L alterna la cabecera MLB/AAA ⇄ AA/A («L Change» en la barra); el elemento de Commands dice
+  «MLB/AAA/AA/A» (arte de ChatGPT, `tools/menu_label.py`) y la secretaria «Move players between MLB, AAA, AA and A.».
+- **Probado** (capturas, sondas a `WIICOMPILED_PROBE_SPEED=4`): draft a A, guardar y recargar `.minors`, movimientos
+  entre niveles, ficha, crecimiento de prueba, renovación de 15 años y 65.000 guardada en la tabla A, opciones,
+  cabecera, textos. **Falta:** el crecimiento en un cambio de fase real (y que respete PLAYER IMPROVEMENT), MLB Life
+  (AA/A, crecimiento, sueldo), un ciclo de temporada seguido, y la Switch (`tools/switch/build-nro.sh` con la cadena
+  nueva). Página pública y commit pendientes.
+- **Sondas nuevas** (`local/analysis/retire/`): `steps.sh` (teclas con captura), `to_renewal.sh` (renovación del 8/11
+  con `goto-date 10-31`), `growth_calendar.sh`, `ui_steps.sh`; `live.py` acepta `CONTRACTS=años,sueldo`.
+
+## Nivel tras un movimiento, contratos en el decomp (10 de diciembre de 2026)
+
+- **Arreglo del juego, siempre activo:** `MLB_MoveLevel_80B9603C` (`season_draft.cpp`, dirección nativa nueva:
+  hizo falta `emit-build-shards` antes de compilar). Un jugador fichado o traspasado sube a MLB si el equipo tiene
+  menos de 25 y ya 1 pitcher y 9 de posición; antes siempre quedaba en AAA (`fn_1_6209E8`). El pick del draft
+  sigue a AAA (marca `g_draftPick` en `MLB_DraftPick_80B57160`). Tope 25 y no el 40 de `fn_1_598A48`: nada vuelve a
+  25 al empezar la temporada. Sonda: `local/analysis/retire/move_level.sh` (`DATE=12-01 AFTER=58 ... 362 20`):
+  5 a MLB y 2 a AAA del 1/12 al 28/2. **Falta:** probarlo en MLB Life y con un fichaje del usuario.
+- **Decomp de contratos** (todo registrado en la app con check y notas, y subido al repo privado): al 100 % el
+  diálogo de oferta (`6C46AC`, tope 5 años), renovación, mercado de agentes libres, cupos de la CPU, sueldo (tope
+  30.000) y MLB Life. Abiertas con nota: `6C4E80` 90 (campo de años de 1 dígito en `0x80C3A8DC`), `641EC4` 99,
+  `5D25F4` 94, `5C74DC` 99. Estudio: `local/analysis/contracts/estudio-contratos.md`.
+- **Siguiente:** contratos de hasta 10 años y sueldos hasta 65.535 (fila de Season Settings, también MLB Life);
+  después ids atascados y bolsa llena; AA/A.
+
 ## Retiros por año y rondas del draft (9 de diciembre de 2026)
 
 - **Pedido:** en SEASON SETTINGS, rondas del draft (el usuario pidió hasta 10), 100 prospectos siempre, y retiros por año con opciones 80-90 (por defecto), Original (no recomendado), 100, 120, 150, 200 y Sin límite; dibujos hechos con IA, no recortados de la fuente del juego. **Decisión del usuario:** reimplementar el draft con un máximo de 4 rondas (10 no caben: la tabla de jugadores de Temporada es de 2000 registros y cada equipo tiene 44 casillas).

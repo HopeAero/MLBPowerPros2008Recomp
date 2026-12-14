@@ -17,6 +17,7 @@ Two rules hold for everything below: the game stays **faithful to the Wii origin
 | [Bug fixes](docs/en/roadmap/bugs.md) | Reports from players, triaged and fixed in hotfix releases | Ongoing |
 | [Performance on modest PCs](docs/en/roadmap/performance.md) | Measure and lower the CPU and GPU cost so the game holds 60 FPS on integrated graphics and older CPUs | In progress: v0.1.6 brought the Switch optimizations to PC (13% less game-thread CPU) and lighter graphics options |
 | [OpenGL](docs/en/roadmap/opengl.md) | An OpenGL / OpenGL ES graphics backend for GPUs without Vulkan or Direct3D 12 | Done: OpenGL ES on Linux and Direct3D 11 on Windows play a match and can be picked in the launcher; left to check on native Linux and on a Direct3D 11-only GPU |
+| [Minor leagues: AA and A](docs/en/roadmap/minor-leagues.md) | AA and A teams of 30 players per organization in Season and MLB Life, in a native store that uses no game ids, with their own in-game UI | In progress: draft to A, roster screen with L/R levels, growth, office counters and texts done on PC; left: a full season cycle, MLB Life and the Switch |
 
 ## Next
 

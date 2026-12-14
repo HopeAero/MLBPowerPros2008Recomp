@@ -346,3 +346,37 @@ de `vf14`. `text_005ED614` queda en 821 de 966. De las funciones del estudio de 
 
 Las funciones que el recomp reemplaza por nativas están en `docs/funciones-nativas.md`
 (generado por `tools/native_catalog.py`), con su nombre en el decomp y su porcentaje.
+
+Sexta tanda (draft y contratos, 10 de diciembre de 2026): al 100 % `fn_1_5E1B0C` (pick del draft;
+devuelve el número de pick nuevo, como su vecina `5E1CB0`), `fn_1_5C8F04` (tope de subida de
+sueldo: 500 % hasta 2000, 150 % desde 12000), `fn_1_5F1A4C` y `fn_1_5F1CD0` (mercado de agentes
+libres), `fn_1_4594F4` (contratos de MLB Life), `fn_1_64185C` y `fn_1_640D9C` (renovación),
+`fn_1_5CAF04`, `fn_1_5CB008`, `fn_1_5CB310` (cupos y mercado de la CPU), `fn_1_5C7868`,
+`fn_1_5C7970` y `fn_1_5C7B3C` (cálculo de sueldo). **Patrones nuevos:**
+- Palabras y bitfields mezclados: si una función enmascara varias palabras con todas las cargas
+  antes de los stores, son campos de bits; las tres primeras de `fn_1_5F3B54` son `u32` con
+  `&= 0xF` y las cuatro siguientes bitfields (de 77,9 a 95,05 %; el permutador solo cierra
+  repitiendo `x6 = 0`, trampa).
+- Prototipos en cadena: el id viaja como `u16` sin `extsh`; una función que recibe `int` y compara
+  `(u16)arg != 0` da el `clrlwi.` explícito (`fn_1_5F2930`); eso cerró `fn_1_5F1CD0`.
+- Índices de bucle `int` y no `s32` (`long`): con `long` MWCC convierte el índice en puntero.
+- Búferes de texto como struct de 16 bytes alineada, no `u8[16]` (`fn_1_6C4E80`, de 67 a 90 %).
+
+Abiertas, con nota en la app (`decomp.db`): `fn_1_65D0CC` 99,93, `fn_1_5E10F4` 96,5 y
+`fn_1_641EC4` 99,2 (constantes de `.rodata` externas: falta partir `.rodata` por unidad);
+`fn_1_6C4E80` 90,4 (lo mismo en `.data`); `fn_1_5F3B54` 95,05; `fn_1_60C988` 99,5 y `fn_1_5D22BC`
+99,35 (registros); `fn_1_5C74DC` 98,9 (un `nop` de alineación: el split empieza en 0x5C6D04);
+`fn_1_5D25F4` 94,1 (cierra con `opt_common_subs off`, sin pruebas de que el original lo usara).
+Estudio y worklogs: `local/analysis/contracts/`.
+
+Séptima tanda (equipos Arrange en Temporada, 13 de diciembre de 2026): al 100 % `fn_1_63BED8` (empareja cada Arrange con un MLB que sale) y `fn_1_69ED24` (crea la temporada); `fn_1_63C110` ya estaba. `fn_1_69087C` sigue en 98,15 %, solo registros: el permutador (`local/analysis/player-table/permuter/fn_1_69087C`, `gen.py` ahora acepta otro compilador por función) cierra únicamente tomando la dirección de una copia de `arg1`, que es código falso. Nota en la app. **Patrones nuevos:**
+- `&obj->campo` en vez de `(u8 *)obj + off`: MWCC recalcula la dirección de un miembro en cada uso, pero guarda en un registro la aritmética de punteros repetida (`fn_1_63BED8`, de 81,7 a 97,2 %).
+- Un iterador que se copia y cuyo resultado se usa (`mr r4, r3` tras la copia) es un `operator=` que devuelve el destino: declarar la copia como `void *f(void *dst, void *src)` con `return dst` no cambia sus bytes (`fn_1_69E42C`).
+- Las variables de pila salen en el orden inverso al de su declaración (`fn_1_63BED8`, `fn_1_69ED24`).
+- En esta configuración las funciones `inline`, `__inline` o con `#pragma always_inline` no se expanden (queda el `bl`), ni en C ni en C++.
+
+Octava tanda (estadios en Temporada, 13 de diciembre de 2026; dos subagentes en paralelo, cada uno con su unidad): al 100 % `fn_1_5FE4B0` (estadio de casa de un hueco), `fn_1_5FE3E8` (lluvia por estadio), `fn_1_5D4CEC` (estaba al 96,7 % con la lógica de los tramos que cruzan el año al revés) y `fn_1_52E48` (medidas del estadio en HOME STADIUM); `fn_1_521E8` cuenta en la app (99,95 % en objdiff: solo el nombre de un literal de `.rodata`). Abiertas con nota: `fn_1_51770` 99,86 (orden de `li` en un bucle), `fn_1_51E6C` 99,85 y `fn_1_52724` 99,81 (`.rodata` sin partir), `fn_1_51B6C` 99,05 (solo con `optimize_for_size` y `opt_common_subs off` en ese destructor, sin pruebas de que el original lo usara). Worklogs: `local/analysis/season-stadium/` y `local/analysis/arrange-stadium/`.
+
+**Registro:** lo que se decompila a mano o con subagentes fuera de la app se registra después:
+check (`POST /api/fork/check`) para que cuenten los matches, y una nota por función abierta con
+`add_note` desde una conexión MCP manual (`POST /api/manual-mcp`, crear y revocar).
