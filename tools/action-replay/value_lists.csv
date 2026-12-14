@@ -1,0 +1,125 @@
+List,Value (hex),Meaning
+Pitch IDs,01,4-Seam
+Pitch IDs,02,2-Seam
+Pitch IDs,03,Slider
+Pitch IDs,04,Hard Slider
+Pitch IDs,05,Cutter
+Pitch IDs,06,Curveball
+Pitch IDs,07,Slow Curveball
+Pitch IDs,08,Drop Curveball
+Pitch IDs,0A,Slurve
+Pitch IDs,0B,Knuckle Curve
+Pitch IDs,0C,Forkball
+Pitch IDs,0D,Palmball
+Pitch IDs,0E,Changeup
+Pitch IDs,0F,Splitter
+Pitch IDs,10,Vertical Slider
+Pitch IDs,11,Knuckleball
+Pitch IDs,14,Sinker
+Pitch IDs,15,Hard Sinker
+Pitch IDs,16,Screwball
+Pitch IDs,17,Sinking Fastball
+Pitch IDs,18,Shuuto
+Pitch IDs,19,Hard Shuuto
+Items,29,Powerin
+Items,2A,Powerin DX
+Items,2B,Powerin Special
+Items,2C,Powerin Builder
+Items,2D,Powerin Builder DX
+Items,2E,Bat Shining Towel
+Items,2F,Shuffle Whistle
+Items,30,Chocolate Sponge Cake
+Items,31,Invincible Chocolate
+Items,32,Shiny Fragrance
+Items,33,Booster Supplement
+Items,34,H-Recovery Bonus
+Items,35,Vision Supplement
+Items,37,Recovery Supplement
+Items,38,SoH
+Items,39,SoD
+Items,3A,SoP
+Items,3B,Discount Coupon
+Items,3C,Nail Care Set
+Items,3D,Surprise Bag
+Items,3E,Heart Pendant
+Items,3F,Giant Bear
+Items,40,Pricey Handbag
+Items,41,Self-Composed Love Ode
+Items,42,Annie's Paper
+Items,43,The Player I Loved
+Items,44,Autographed Ball
+Items,45,Compress
+Items,46,Painkiller
+Items,47,Courage Booster
+Items,48,Inspiration Medicine
+Items,49,Head Straightener
+Items,4A,Candy
+Items,4B,Bat Wax
+Items,4C,Glove Wax
+Items,4D,Spikes Wax
+Items,4E,Active Drink
+Items,4F,Carryover Chocolate
+Items,50,Rookie's Charm
+Items,51,Graduate's Charm
+Items,52,Regular Insurance Contract
+Items,53,Special Insurance Contract
+Items,54,Substitute Insurance Contract
+Items,55,Swing Ring 1
+Items,56,Swing Ring 2
+Items,57,Ankle Weight 1
+Items,58,Ankle Weight 2
+Items,59,Focus Stone 1
+Items,5A,Focus Stone 2
+Items,5B,Concentration Earplugs 1
+Items,5C,Concentration Earplugs 2
+Items,5D,Multi-Color Spin 1
+Items,5E,Multi-Color Spin 2
+Items,60,Psychic Goggles
+Items,61,Recovery Necklace
+Items,62,Protection Necklace
+Items,63,Courage Necklace
+Items,64,Anti-Sloth Necklace
+Items,65,Anti-Injury Necklace
+Items,66,Mind Training Necklace
+Items,67,Pot o' Gold Necklace
+Items,68,Prince's Necklace
+Items,69,Fortune Necklace
+Items,6A,Goddess Necklace
+Items,6B,Tourmaline Ring
+Items,6C,Sleep Tight Pillow
+Items,6D,Gundar Robots
+Items,6F,Gambler Ring
+Items,70,Gambler Ticket
+Items,71,Champion Ring
+Items,72,Annie's Math Problems
+Items,73,Annie's Math Problems (Done)
+Items,74,Annie's Problem Stack
+Items,75,Annie's Problem Stack (Done)
+Items,76,Professor's Homework
+Items,77,Professor's Homework (Done)
+Items,78,Marvin's Homework
+Items,79,Marvin's Homework (Done)
+Items,7A,Game Ticket
+Items,7B,Sarah's Photo
+Items,7C,Annie's Photo
+Items,7D,Becky's Photo
+Items,7E,Marvin's Photo
+Items,7F,Alvin's Photo
+Free Time Commands,16,Shop
+Free Time Commands,17,Hospital
+Free Time Commands,18,Steak
+Free Time Commands,19,Hot Dog
+Free Time Commands,1A,Food
+Free Time Commands,1B,Park
+Free Time Commands,1C,Lake
+Free Time Commands,1D,Mountains
+Free Time Commands,1E,Lookout
+Free Time Commands,1F,Street
+Free Time Commands,20,Vicinage
+Special Bats,07,"Silver metal bat, black handle"
+Special Bats,08,"Red metal bat, black handle"
+Special Bats,09,"Blue metal bat, black handle"
+Special Bats,0A,All-black metal bat
+Special Bats,0B,Pink wooden bat
+Special Bats,0C,Fielding practice wooden bat
+

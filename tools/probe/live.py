@@ -18,6 +18,15 @@ KEYS = dict(A=0x100, B=0x200, X=0x400, Y=0x800, START=0x1000, Z=0x10, R=0x20, L=
 os.makedirs(DIR, exist_ok=True)
 
 
+# WIICOMPILED_PROBE_SPEED=N runs the game's frames N times faster: a press is held N times shorter, or a held
+# direction repeats in the menus.
+SPEED = max(1, min(8, int(os.environ.get("WIICOMPILED_PROBE_SPEED", "1") or 1)))
+
+
+def hold_ms(ms):
+    return max(25, ms // SPEED)
+
+
 def send(text, timeout=20):
     open(CMD + ".tmp", "w").write(text)
     os.replace(CMD + ".tmp", CMD)  # the game must never see a half-written command
@@ -42,6 +51,8 @@ def run(extra):
         mods = os.environ["MODSLIST"].encode() if os.environ.get("MODSLIST") else b"[]" if os.environ.get("MODS") == "none" else b'["SeasonProbe"]' if os.environ.get("MODS") == "probe" else b'["SeasonProbe", "MLBSchedules"]' if os.environ.get("MODS") == "sched" else b'["SeasonProbe", "CalendarioPrueba"]'
         text = re.sub(rb"(?m)^enabled = \[.*\]", b"enabled = " + mods, backup)
         if os.environ.get("NAND"):  # NAND=<dir>: this run's NAND root ([paths] nand_root)
+            # A run killed before its `finally` leaves its line behind; a second one makes the TOML invalid.
+            text = re.sub(rb"(?m)^nand_root = .*\r?\n", b"", text)
             text = re.sub(rb"(?m)^\[paths\]\s*$", b"[paths]\nnand_root = '" + os.environ["NAND"].replace("\\", "/").encode() + b"'", text, count=1)
         if os.environ.get("SEASONS"):  # SEASONS=20: [season] max_seasons for this run only
             text = re.sub(rb"(?ms)^\[season\].*?(?=^\[|\Z)", b"", text) + b"\n[season]\nmax_seasons = " + os.environ["SEASONS"].encode() + b"\n"
@@ -52,6 +63,21 @@ def run(extra):
                 text = re.sub(rb"(?m)^\[season\][ \t]*\r?$", b"[season]\nuniversal_dh = " + value, text, count=1)
             else:
                 text += b"\n[season]\nuniversal_dh = " + value + b"\n"
+        if os.environ.get("CONTRACTS"):  # CONTRACTS=15,65000: [season] contract_years / contract_salary, this run only
+            years, salary = os.environ["CONTRACTS"].split(",")
+            text = re.sub(rb"(?m)^contract_(years|salary) = .*\r?\n", b"", text)
+            line = b"contract_years = " + years.encode() + b"\ncontract_salary = " + salary.encode()
+            if re.search(rb"(?m)^\[season\][ \t]*\r?$", text):
+                text = re.sub(rb"(?m)^\[season\][ \t]*\r?$", b"[season]\n" + line, text, count=1)
+            else:
+                text += b"\n[season]\n" + line + b"\n"
+        if os.environ.get("LIFECONTRACTS"):  # LIFECONTRACTS=15,65000: [life] contract_years / contract_salary, this run only
+            years, salary = os.environ["LIFECONTRACTS"].split(",")
+            text = re.sub(rb"(?ms)^\[life\].*?(?=^\[|\Z)", b"", text)
+            text += b"\n[life]\ncontract_years = " + years.encode() + b"\ncontract_salary = " + salary.encode() + b"\n"
+        if os.environ.get("ROUNDS"):  # ROUNDS=10: [season] draft_rounds for this run only
+            text = re.sub(rb"(?m)^draft_rounds = .*\r?\n", b"", text)
+            text = re.sub(rb"(?m)^\[season\][ \t]*\r?$", b"[season]\ndraft_rounds = " + os.environ["ROUNDS"].encode(), text, count=1)
         if os.environ.get("ML"):  # ML=1: [season] modern_leagues = true for this run only
             text = re.sub(rb"(?m)^modern_leagues = .*\r?\n", b"", text)
             text = re.sub(rb"(?m)^\[season\][ \t]*\r?$", b"[season]\nmodern_leagues = true", text, count=1)
@@ -127,7 +153,7 @@ def do(steps):
             while not found:
                 if time.time() - t > float(seconds):
                     sys.exit(f"no '{pattern}' after pressing {name} for {seconds} s")
-                send(f"pad {KEYS[name]:x} 150")
+                send(f"pad {KEYS[name]:x} {hold_ms(150)}")
                 time.sleep(1)
                 with open(LOG, "rb") as f:
                     f.seek(mark)
@@ -151,7 +177,7 @@ def do(steps):
                     break
                 if time.time() - t > timeout:
                     sys.exit(f"{ref} not matched after {timeout:.0f} s")
-                send(f"pad {KEYS[name]:x} 150")
+                send(f"pad {KEYS[name]:x} {hold_ms(150)}")
                 time.sleep(1.5)
         elif step.startswith("untilpeek:"):
             _, addr, size, want, *rest = step.split(":")
@@ -180,7 +206,7 @@ def do(steps):
                 winshot.shot(pid, path)
                 if menu_shown(path):
                     print("menu after", n, "presses"); break
-                send("pad 100 120")
+                send(f"pad 100 {hold_ms(120)}")
             else:
                 print("menu NOT reached")
         elif step.startswith("dump:"):
@@ -197,7 +223,7 @@ def do(steps):
         else:
             name, _, n = step.partition("*")
             for _ in range(int(n or 1)):
-                send(f"pad {KEYS[name]:x} 120")
+                send(f"pad {KEYS[name]:x} {hold_ms(120)}")
                 time.sleep(0.45)
 
 

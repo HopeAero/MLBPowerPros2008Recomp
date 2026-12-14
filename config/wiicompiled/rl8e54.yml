@@ -48,6 +48,15 @@ translation:
     # and how many entries the CPU's lists walk in 0x80B561AC (cmplwi r31).
     - {address: 0x80B567A0, expect: 70}
     - {address: 0x80B56228, expect: 70}
+    # Contract limits (hle/mlb/season_contracts.cpp, ContractImmediate; local/analysis/contracts/contratos.md).
+    - {address: 0x80C39D24, expect: 5}       # offer dialog 0x80C39D00: most years
+    - {address: 0x80C39D40, expect: 30000}   # offer dialog: highest salary (thousands of $)
+    - {address: 0x80C3A8DC, expect: 1}       # offer dialog 0x80C3A4D4: digits of the years field
+    - {address: 0x80B3CA28, expect: 30000}   # renewal 0x80B3C99C: the asked salary's clamp
+    - {address: 0x80B14E80, expect: 30000}   # search filter 0x80B13AD4: highest salary
+    - {address: 0x80976C04, expect: -27680}  # MLB Life 0x80976AB0: subi r0, r4 (0x50000), the player's top salary x100 $
+    - {address: 0x809CEB78, expect: 1}       # MLB Life 0x809CE4D4: years signed on accepting the renewal
+    - {address: 0x809CE658, expect: 1}       # MLB Life 0x809CE5CC: years signed on the renewal's last day
     - {address: 0x80BB4A6C, expect: 9}    # index == 9: message 141
     - {address: 0x80BF2530, expect: 9}    # index < 9: calls 0x80BF619C
     - {address: 0x80BF51BC, expect: 9}    # off-season events, index < 9

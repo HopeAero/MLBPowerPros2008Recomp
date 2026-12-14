@@ -2205,10 +2205,10 @@ index e3f2f2c..3b0069d 100644
          // offset is set): its creation screens follow the enabled pack's start year.
 diff --git a/runtime/src/hle/mlb/season_draft.cpp b/runtime/src/hle/mlb/season_draft.cpp
 new file mode 100644
-index 0000000..d8e4128
+index 0000000..42ecae4
 --- /dev/null
 +++ b/runtime/src/hle/mlb/season_draft.cpp
-@@ -0,0 +1,590 @@
+@@ -0,0 +1,638 @@
 +// The June draft in long games (season_retire.h LongGameActive): 1 to 10 rounds ([season] draft_rounds)
 +// and at least 100 prospects (rounds x teams + 10), instead of the game's 2 rounds of 70.
 +// docs/ingenieria-inversa.md "Draft" has the game's side; in short:
@@ -2342,6 +2342,49 @@ index 0000000..d8e4128
 +    std::fprintf(stderr, "[draft] team %d full: let go %u (AAA, %d, salary %d)\n", team, worst, worstAge, worstSalary);
 +    return RosterCount(ctx, team) < kRosterSlots;
 +}
++
++// A player's level after a move (0x80B9603C, fn_1_6209E8: called for signings and trades by 0x80B95A80, for
++// swaps and the draft by 0x80B95D1C). The game means: MLB (level 1) when the team's MLB has room (0x80B0E09C:
++// 25, 40 in September) and already holds at least 1 pitcher and 9 others, otherwise AAA (2). It counts the
++// groups with the moved player's record instead of each slot's, so every MLB player falls in the moved
++// player's group, the 1-and-9 test never holds and a moved player always lands in AAA (a bug in the shipped
++// game, docs/ingenieria-inversa.md). Here each slot's own player is counted. A draft pick still goes to AAA,
++// as the game's pick means (0x80B57160 sets level 2 first). The MLB room is capped at 25: 0x80B0E09C says 40
++// in September and the offseason, and nothing in the game brings a team back to 25 at the season start (the
++// CPU's MLB fill 0x80C4326C only promotes), so the shipped game, where moves never promoted, never got there.
++// Callees: 0x806428A0 slot -> id, 0x805F457C slot -> level, 0x80862314 id -> record, 0x8057BD3C record ->
++// position group (1 pitcher), 0x80B06E9C (slot, level), 0x80BA6A40 (team, id, 0) refreshes the team.
++bool g_draftPick = false;
++
++extern "C" void MLB_MoveLevel_80B9603C(CpuContext* ctx) {
++    const int team = static_cast<int32_t>(ctx->gpr[4]);
++    const uint16_t id = static_cast<uint16_t>(ctx->gpr[5]);
++    if (id == 0 || team == kPoolTeam) return;
++    uint32_t found = 0;
++    int mlb = 0, pitchers = 0, others = 0;
++    const int n = RosterCount(ctx, team);
++    for (int i = 0; i < n; ++i) {
++        const uint32_t slot = Call<0x805F5554u>(ctx, {static_cast<uint32_t>(team), static_cast<uint32_t>(i)});
++        if (slot == 0) continue;
++        const uint16_t sid = static_cast<uint16_t>(Call<0x806428A0u>(ctx, {slot}));
++        if (sid == id) {
++            found = slot;
++        } else if (sid != 0 && Call<0x805F457Cu>(ctx, {slot}) == 1) {
++            ++mlb;
++            (Call<0x8057BD3Cu>(ctx, {Call<0x80862314u>(ctx, {sid})}) == 1 ? pitchers : others)++;
++        }
++    }
++    if (found == 0) return;
++    constexpr int kMlbRoom = 25;  // ponytail: the regular-season 25; follow the game's 40 once a season-start trim exists
++    const int room = std::min(static_cast<int>(Call<0x80B0E09Cu>(ctx, {})), kMlbRoom);
++    const bool up = !g_draftPick && mlb < room && pitchers >= 1 && others >= 9;
++    Call<0x80B06E9Cu>(ctx, {found, up ? 1u : 2u});
++    Call<0x80BA6A40u>(ctx, {static_cast<uint32_t>(team), id, 0});
++    if (std::getenv("MLBPP_MOVELOG"))
++        std::fprintf(stderr, "[move] team %d id %u -> %s (MLB %d: %d pitchers, %d others)\n", team, id,
++                     up ? "MLB" : "AAA", mlb, pitchers, others);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80B9603C, MLB_MoveLevel_80B9603C, "MLB_MoveLevel_80B9603C");
 +
 +// The view: entries still without a team first, each group in entry order.
 +void RebuildView(uint32_t manager) {
@@ -2672,6 +2715,11 @@ index 0000000..d8e4128
 +// the round and the user's count it can hold (its board and list are 2 long); ours records the real ones.
 +extern "C" void MLB_DraftPick_80B57160(CpuContext* ctx) {
 +    const uint32_t manager = ctx->gpr[3], id = ctx->gpr[4] & 0xFFFF, team = ctx->gpr[5];
++    struct DraftPickScope {
++        bool was = g_draftPick;
++        DraftPickScope() { g_draftPick = true; }
++        ~DraftPickScope() { g_draftPick = was; }
++    } scope;  // the move inside the pick keeps the game's AAA (MLB_MoveLevel_80B9603C)
 +    if (!Ours(manager)) {
 +        func_80B57160(ctx);
 +        return;
