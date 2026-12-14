@@ -35,5 +35,12 @@
   "fn_1_664398": {"area": "roster", "es": "Confirma la asignación y escribe el nivel (1 MLB, 2 AAA).", "en": "Confirms the assignment and writes the level (1 MLB, 2 AAA)."},
   "fn_1_672B34": {"area": "roster", "es": "Arma los dos órdenes al bate de 9 con jugadores de MLB.", "en": "Builds the two 9-man batting orders from MLB players."},
   "fn_1_620F14": {"area": "roster", "es": "Intercambia dos casillas de plantilla (traspaso).", "en": "Swaps two roster slots (trade)."},
-  "fn_1_6CDC18": {"area": "roster", "es": "La CPU arma su plantilla MLB desde su alineación.", "en": "The CPU builds its MLB roster from its lineup."}
+  "fn_1_6CDC18": {"area": "roster", "es": "La CPU arma su plantilla MLB desde su alineación.", "en": "The CPU builds its MLB roster from its lineup."},
+  "fn_1_63BED8": {"area": "season", "es": "Al crear la temporada, da a cada equipo Arrange los jugadores y el sitio de un equipo MLB que sale.", "en": "At season creation, gives each Arrange team the players and place of an MLB team that leaves."},
+  "fn_1_69ED24": {"area": "season", "es": "Crea la temporada: coloca cada equipo en su liga y división y luego mete los equipos Arrange.", "en": "Creates the season: puts each team in its league and division, then brings in the Arrange teams."},
+  "fn_1_69087C": {"area": "season", "es": "Coloca un equipo (MLB, Arrange o expansión) en un hueco de la temporada.", "en": "Puts one team (MLB, Arrange or expansion) into a season place."},
+  "fn_1_5FE4B0": {"area": "season", "es": "Elige el estadio de un partido de Temporada según el equipo local, la pretemporada o el All-Star.", "en": "Picks a Season match's stadium from the home team, spring training or the All-Star game."},
+  "fn_1_5FE3E8": {"area": "season", "es": "Sortea si llueve en un partido según el estadio y el mes.", "en": "Rolls whether a match gets rain, by stadium and month."},
+  "fn_1_52E48": {"area": "ui", "es": "Muestra las medidas y el techo del estadio elegido en la pantalla de estadio de casa.", "en": "Shows the chosen stadium's dimensions and roof on the home stadium screen."},
+  "fn_1_521E8": {"area": "ui", "es": "Pantalla de estadio de casa: mueve el cursor y guarda el estadio elegido.", "en": "Home stadium screen: moves the cursor and saves the chosen stadium."}
 }
