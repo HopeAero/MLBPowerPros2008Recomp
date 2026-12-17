@@ -1,0 +1,28 @@
+diff --git a/aurora-main/lib/webgpu/gpu.cpp b/aurora-main/lib/webgpu/gpu.cpp
+index e050749..4721aeb 100644
+--- a/aurora-main/lib/webgpu/gpu.cpp
++++ b/aurora-main/lib/webgpu/gpu.cpp
+@@ -127,18 +127,16 @@ wgpu::PresentMode best_present_mode() {
+     }
+     return false;
+   };
+-  // Vulkan prefers Mailbox, every other backend Immediate. Under window capture the Vulkan driver
+-  // cannot flip and Immediate leaks about a megabyte per present until the device is lost.
+-  const bool preferMailbox = g_backendType == wgpu::BackendType::Vulkan;
+-  if (preferMailbox && supports(wgpu::PresentMode::Mailbox)) {
++  // Mailbox first everywhere but Metal: it never blocks either, and the display shows the newest
++  // whole frame at each refresh, so there is no tearing (Immediate tears in fullscreen on D3D, where
++  // the frame-pacing anchor even parks the tear line at a fixed height). Under window capture the
++  // Vulkan driver cannot flip and Immediate leaks about a megabyte per present until the device is lost.
++  if (g_backendType != wgpu::BackendType::Metal && supports(wgpu::PresentMode::Mailbox)) {
+     return wgpu::PresentMode::Mailbox;
+   }
+   if (supports(wgpu::PresentMode::Immediate)) {
+     return wgpu::PresentMode::Immediate;
+   }
+-  if (g_backendType != wgpu::BackendType::Metal && supports(wgpu::PresentMode::Mailbox)) {
+-    return wgpu::PresentMode::Mailbox;
+-  }
+   // Mailbox is preferred over Fifo because Fifo caps presentation at the refresh rate and every slot
+   // deadline after the first is missed. Reaching this means neither is offered, so say so loudly.
+   Log.warn("Surface supports neither Immediate nor Mailbox; falling back to Fifo. Presentation "

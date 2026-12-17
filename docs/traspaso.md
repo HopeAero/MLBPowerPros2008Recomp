@@ -2,6 +2,16 @@
 
 Estado para la próxima sesión o IA. Se sobrescribe al cerrar cada tanda de trabajo; el historial está en `git log -p docs/traspaso.md`. Las secciones de abajo son notas por fase de sesiones anteriores.
 
+## Tearing en pantalla completa (15 de diciembre de 2026, sin commit)
+
+- **Causa:** Aurora nunca activa V-Sync y en D3D12/D3D11 presentaba en `Immediate` (tearing en pantalla completa;
+  con `wiicompiled-frame-pacing` la línea de corte queda fija a 7,5 ms del refresco). Reporte de un tester.
+- **Arreglo:** parche `wiicompiled-present-mailbox` (último de la cadena): `Mailbox` primero en todo salvo Metal.
+  No bloquea (el juego no queda atado al monitor) y muestra el último cuadro entero en cada refresco.
+- **Medido** (partido automático, `MLBPP_PRESENTLOG=1`): log «present mode Mailbox», 59,9 FPS, fase 7,6 ± 0,3 ms.
+- **Falta:** confirmación visual en pantalla completa (usuario o tester); OpenGL no ofrece Mailbox y sigue en
+  `Immediate`.
+
 ## Contratos de MLB Life, estadios de mods en Temporada, Success y Arrange siempre activos, códigos AR (12–14 de diciembre de 2026)
 
 - **Cadena:** `wiicompiled-action-replay` (traído de `main`, PR #16) va ahora antes de `wiicompiled-minor-leagues`,
