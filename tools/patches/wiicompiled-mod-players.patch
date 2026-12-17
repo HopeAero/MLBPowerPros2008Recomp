@@ -1,0 +1,331 @@
+diff --git a/runtime/include/mods.h b/runtime/include/mods.h
+index d2269ef..9429751 100644
+--- a/runtime/include/mods.h
++++ b/runtime/include/mods.h
+@@ -19,6 +19,9 @@
+ //                  2008's game_data.pack on the player's PC; it applies to every mode, MLB Life too.
+ //   schedule/      Season mode game schedules, <year>.csv (season_schedule.h).
+ //   callnames/     new player callnames: callnames.toml + WAV/MP3 audio (callnames.h).
++//   players/       Success players to share: password files (<name> password.txt, for My Data >
++//                  Password Input > Import), looks.txt (players drawn as a Success character in every
++//                  mode) and saved players (.ppr) for Player Transfer (player_transfer.h).
+ // mod.toml may also set start_year (a season pack: a new Season mode game starts in that year) and
+ // dh = "both" (the DH in every Season mode game, as since 2022) or "original", leagues = "original"
+ // (2008's divisions, whatever the launcher's options say) and a [divisions] table
+@@ -65,6 +68,7 @@ struct Mod {
+     bool project = false;
+     bool roster = false;
+     bool callnames = false;  // callnames/callnames.toml: new player callnames (callnames.h)
++    bool players = false;    // players/: Success player passwords, looks.txt and .ppr (player_transfer.h)
+     bool enabled = false;
+ 
+     bool changesRoster = false;  // roster/ or project/game_data.pack: saves are kept apart
+@@ -103,6 +107,14 @@ uint32_t StadiumNumber(const std::string& code);  // 0 for an unknown code
+ 
+ std::filesystem::path Directory();
+ std::vector<Mod> Discover();
++
++// The players/ folders of the enabled mods, in the MODS screen's order. Read once (mods apply at
++// start-up); the game's password Import list, Player Transfer and looks.txt read them along with
++// <user data>/players.
++const std::vector<std::filesystem::path>& PlayerFolders();
++// Whether an enabled mod brings a players/looks.txt: its players are drawn as Success characters in
++// every mode, which needs Success Teams' preloading (success_teams.cpp) even with the option off.
++bool PlayerLooksEnabled();
+ bool SetEnabled(const std::string& id, bool enabled);
+ 
+ // Registers the enabled mods' disc/Riivolution overlays and texture folders. Call before
+diff --git a/runtime/src/hle/mlb/player_password.cpp b/runtime/src/hle/mlb/player_password.cpp
+index bfa8210..fd0e13e 100644
+--- a/runtime/src/hle/mlb/player_password.cpp
++++ b/runtime/src/hle/mlb/player_password.cpp
+@@ -24,6 +24,7 @@
+ #include "aurora_events.h"
+ #include "hle_stubs.h"
+ #include "memory.h"
++#include "mods.h"
+ #include "power_pros_ui.h"
+ #include "ppc_runtime.h"
+ 
+@@ -148,26 +149,54 @@ void Export(bool dialog) {
+ }
+ 
+ // Import: a list of Players' files, driven by the D-pad and A / B or the mouse; "Browse..." opens the
+-// system's open dialog for a file elsewhere.
++// system's open dialog for a file elsewhere. Your own files come first (newest first), then the
++// password files of the enabled mods with a players/ folder (mods.h), by name.
+ struct Picker {
+     bool open = false;
+-    std::vector<std::filesystem::path> files;  // newest first
++    std::vector<std::filesystem::path> files;
++    std::vector<std::string> labels;  // one per file
+     int index = 0;
+ };
+ Picker g_picker;  // under g_mutex
+ std::atomic<int> g_pickerMove{0};
+ std::atomic<bool> g_pickerChoose{false}, g_pickerCancel{false};
+ 
++// Text files in a players folder that are not passwords (player_transfer.cpp's lists).
++bool IsPasswordFile(const std::filesystem::directory_entry& entry) {
++    std::error_code ec;
++    if (!entry.is_regular_file(ec) || entry.path().extension() != ".txt") return false;
++    std::string name = RuntimeConfigFile::PathToUtf8(entry.path().filename());
++    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
++    return name != "looks.txt" && name != "characters.txt";
++}
++
+ void OpenPicker() {
+     std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> found;
+     std::error_code ec;
+     for (const auto& entry : std::filesystem::directory_iterator(PlayersFolder(), ec))
+-        if (entry.is_regular_file(ec) && entry.path().extension() == ".txt")
+-            found.emplace_back(entry.last_write_time(ec), entry.path());
++        if (IsPasswordFile(entry)) found.emplace_back(entry.last_write_time(ec), entry.path());
+     std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
++    std::vector<std::pair<std::string, std::filesystem::path>> fromMods;  // label, file
++    for (const auto& folder : mods::PlayerFolders()) {
++        std::vector<std::pair<std::string, std::filesystem::path>> files;
++        for (const auto& entry : std::filesystem::directory_iterator(folder, ec))
++            if (IsPasswordFile(entry))
++                files.emplace_back(RuntimeConfigFile::PathToUtf8(entry.path().stem()) + "  [" +
++                                       RuntimeConfigFile::PathToUtf8(folder.parent_path().filename()) + "]",
++                                   entry.path());
++        std::sort(files.begin(), files.end());
++        for (auto& file : files) fromMods.push_back(std::move(file));
++    }
+     std::lock_guard lock(g_mutex);
+-    g_picker = {true, {}, 0};
+-    for (auto& [time, path] : found) g_picker.files.push_back(std::move(path));
++    g_picker = {true, {}, {}, 0};
++    for (auto& [time, path] : found) {
++        g_picker.labels.push_back(RuntimeConfigFile::PathToUtf8(path.stem()));
++        g_picker.files.push_back(std::move(path));
++    }
++    for (auto& [label, path] : fromMods) {
++        g_picker.labels.push_back(std::move(label));
++        g_picker.files.push_back(std::move(path));
++    }
+     g_pickerMove = 0, g_pickerChoose = false, g_pickerCancel = false;
+ }
+ 
+@@ -196,7 +225,7 @@ void DrawPicker(const ImVec4& game, float fontScale) {
+                                RuntimeConfigFile::PathToUtf8(PlayersFolder()).c_str());
+         for (int i = 0; i < rows; ++i) {
+             const bool browse = i == rows - 1;
+-            const std::string label = browse ? "Browse..." : RuntimeConfigFile::PathToUtf8(g_picker.files[i].stem());
++            const std::string label = browse ? "Browse..." : g_picker.labels[size_t(i)];
+             if (ImGui::Selectable((label + "##" + std::to_string(i)).c_str(), i == g_picker.index)) chosen = i;
+             if (i == g_picker.index) ImGui::SetScrollHereY();
+         }
+diff --git a/runtime/src/hle/mlb/success_teams.cpp b/runtime/src/hle/mlb/success_teams.cpp
+index 9f44520..436892b 100644
+--- a/runtime/src/hle/mlb/success_teams.cpp
++++ b/runtime/src/hle/mlb/success_teams.cpp
+@@ -33,6 +33,7 @@
+ #include "hle_stubs.h"
+ #include "arrange_stadium.h"
+ #include "memory.h"
++#include "mods.h"
+ #include "ppc_runtime.h"
+ #include "runtime_config.h"
+ 
+@@ -425,10 +426,14 @@ bool GridImmediate(uint32_t address, int32_t original, int32_t& value) {
+     return true;
+ }
+ 
+-// game_heaps.cpp: our tables live above the MEM2 heap.
++// game_heaps.cpp: our tables live above the MEM2 heap. On with the option, or with an enabled mod whose
++// players/looks.txt draws its players as Success characters (mods.h): that needs the arena too (the
++// special index below and PWM_success.pack in every mode's preload).
+ uint32_t ReserveGuestMemory(uint32_t low, uint32_t high) {
+     g_arena = 0;
+-    if (!RuntimeConfigFile::SuccessTeams(false)) return high;
++    const bool option = RuntimeConfigFile::SuccessTeams(false);
++    if (!option && !mods::PlayerLooksEnabled()) return high;
++    if (!option) std::fprintf(stderr, "[success-teams] on for a mod's players/looks.txt%c", 10);
+     const uint32_t arena = (high - kArenaBytes) & ~0xFFFu;
+     constexpr uint32_t kRetailMem2Heap = 0x033E0000 - 0x800;  // the heap keeps at least its retail size
+     if (high <= low || arena <= low || arena - low < kRetailMem2Heap || !Memory::Contains(arena, kArenaBytes)) {
+diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
+index 2b9eaa4..eaaff4f 100644
+--- a/runtime/src/launcher.cpp
++++ b/runtime/src/launcher.cpp
+@@ -1365,7 +1365,8 @@ Result Run(int argc, char** argv) {
+         if (m.riivolution) contents += std::string(contents.empty() ? "" : ", ") + "Riivolution";
+         if (m.project) contents += std::string(contents.empty() ? "" : ", ") + Tr("paquetes de project.bin", "project.bin packages");
+         if (m.roster) contents += std::string(contents.empty() ? "" : ", ") + Tr("roster de PowerUp (todos los modos, también MLB Life)", "PowerUp roster (every mode, MLB Life too)");
+-        help += Tr("\n\nIncluye: ", "\n\nContains: ") + (contents.empty() ? std::string(Tr("nada reconocible (textures, disc, riivolution, project o roster)", "nothing recognisable (textures, disc, riivolution, project or roster)")) : contents);
++        if (m.players) contents += std::string(contents.empty() ? "" : ", ") + Tr("jugadores de Success (contraseñas para Importar, sus caras en todos los modos)", "Success players (passwords to Import, their faces in every mode)");
++        help += Tr("\n\nIncluye: ", "\n\nContains: ") + (contents.empty() ? std::string(Tr("nada reconocible (textures, disc, riivolution, project, roster o players)", "nothing recognisable (textures, disc, riivolution, project, roster or players)")) : contents);
+         if (m.changesRoster) help += Tr("\n\nPartidas propias: cambia el roster, así que lo que juegues con este mod (MLB Life, Season, League...) se guarda aparte.",
+                                         "\n\nOwn saves: it changes the roster, so what you play with this mod (MLB Life, Season, League...) is saved separately.");
+         modHelp.push_back(std::move(help));
+diff --git a/runtime/src/mods.cpp b/runtime/src/mods.cpp
+index a75f418..9bec763 100644
+--- a/runtime/src/mods.cpp
++++ b/runtime/src/mods.cpp
+@@ -276,6 +276,7 @@ std::vector<Mod> Discover() {
+         mod.project = IsDirectory(mod.root / "project");
+         mod.roster = IsDirectory(mod.root / "roster");
+         mod.callnames = std::filesystem::is_regular_file(mod.root / "callnames" / "callnames.toml", ec);
++        mod.players = IsDirectory(mod.root / "players");
+         mod.changesRoster = mod.roster || std::filesystem::is_regular_file(mod.root / "project" / "game_data.pack", ec);
+         mod.enabled = std::find(enabled.begin(), enabled.end(), mod.id) != enabled.end();
+         found.push_back(std::move(mod));
+@@ -284,6 +285,23 @@ std::vector<Mod> Discover() {
+     return found;
+ }
+ 
++const std::vector<std::filesystem::path>& PlayerFolders() {
++    static const std::vector<std::filesystem::path> folders = [] {
++        std::vector<std::filesystem::path> out;
++        for (const Mod& mod : Discover())
++            if (mod.enabled && mod.players) out.push_back(mod.root / "players");
++        return out;
++    }();
++    return folders;
++}
++
++bool PlayerLooksEnabled() {
++    std::error_code ec;
++    for (const auto& folder : PlayerFolders())
++        if (std::filesystem::is_regular_file(folder / "looks.txt", ec)) return true;
++    return false;
++}
++
+ bool SetEnabled(const std::string& id, bool enabled) {
+     auto list = RuntimeConfigFile::EnabledMods();
+     list.erase(std::remove(list.begin(), list.end(), id), list.end());
+@@ -785,6 +803,7 @@ void Apply(AuroraConfig& config) {
+         if (mod.riivolution) RecompMod::RegisterDvdOverlayRoot(Utf8(mod.root));
+         if (mod.disc) RecompMod::RegisterDvdOverlayRoot(Utf8(mod.root / "disc"));
+         if (mod.textures) textureRoots.push_back(Utf8(mod.root / "textures"));
++        if (mod.players) RT_LOG(RT_TAG_RUNTIME) << "mods: players from " << Utf8(mod.root / "players") << std::endl;
+         if (mod.roster) {  // before project/: a roster .dat wins over the same mod's game_data.pack
+             if (const auto pack = ApplyRoster(mod, cache); !pack.empty()) {
+                 packs.try_emplace("game_data.pack", pack);
+diff --git a/runtime/src/player_transfer.cpp b/runtime/src/player_transfer.cpp
+index 5748ab5..8539692 100644
+--- a/runtime/src/player_transfer.cpp
++++ b/runtime/src/player_transfer.cpp
+@@ -7,6 +7,7 @@
+ #include "ppc_runtime.h"
+ #include "runtime_config.h"
+ #include "player_password.h"
++#include "mods.h"
+ 
+ #include <algorithm>
+ #include <cstring>
+@@ -252,16 +253,21 @@ bool Save(const Entry& entry, std::filesystem::path& file, std::string& error) {
+     return true;
+ }
+ 
++// players/*.ppr, then the enabled mods' players/*.ppr (mods.h).
+ std::vector<SavedPlayer> SavedPlayers() {
+     std::vector<SavedPlayer> out;
+-    std::error_code ec;
+-    for (const auto& item : std::filesystem::directory_iterator(Folder(), ec)) {
+-        if (!item.is_regular_file() || item.path().extension() != ".ppr") continue;
+-        std::ifstream in(item.path(), std::ios::binary);
+-        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+-        if (auto record = RecordFromFile(bytes)) {
+-            std::string name = DisplayName(*record);
+-            out.push_back({item.path(), std::move(*record), std::move(name)});
++    std::vector<std::filesystem::path> folders{Folder()};
++    for (const auto& folder : mods::PlayerFolders()) folders.push_back(folder);
++    for (const auto& folder : folders) {
++        std::error_code ec;
++        for (const auto& item : std::filesystem::directory_iterator(folder, ec)) {
++            if (!item.is_regular_file() || item.path().extension() != ".ppr") continue;
++            std::ifstream in(item.path(), std::ios::binary);
++            std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
++            if (auto record = RecordFromFile(bytes)) {
++                std::string name = DisplayName(*record);
++                out.push_back({item.path(), std::move(*record), std::move(name)});
++            }
+         }
+     }
+     std::sort(out.begin(), out.end(), [](const SavedPlayer& a, const SavedPlayer& b) { return a.name < b.name; });
+@@ -316,7 +322,8 @@ uint32_t CharacterOf(const Record& r) {
+ 
+ // players/looks.txt: players drawn as a Success character wherever they play, one per line:
+ //   <character id> <last name> [<first name>] [<position>]     e.g.  4002 Konerko Paul P
+-// (4002 Marvin ... 4016; # starts a comment). Read again when the file changes.
++// (4002 Marvin ... 4016; # starts a comment). The enabled mods' players/looks.txt are read after it
++// (mods.h), so a line of your own wins. Read again when one of the files changes.
+ namespace {
+ struct Look {
+     uint32_t character;
+@@ -324,7 +331,7 @@ struct Look {
+ };
+ std::mutex g_looksMutex;
+ std::vector<Look> g_looks;
+-std::filesystem::file_time_type g_looksTime{};
++std::vector<std::filesystem::file_time_type> g_looksTimes;  // one per file; min() for a missing one
+ 
+ bool SameText(const std::string& a, const std::string& b) {
+     if (a.size() != b.size()) return false;
+@@ -334,30 +341,33 @@ bool SameText(const std::string& a, const std::string& b) {
+ }
+ 
+ void LoadLooks() {
+-    const std::filesystem::path file = Folder() / "looks.txt";
+-    std::error_code ec;
+-    const auto time = std::filesystem::last_write_time(file, ec);
+-    if (ec) {
+-        g_looks.clear();
+-        return;
++    std::vector<std::filesystem::path> files{Folder() / "looks.txt"};
++    for (const auto& folder : mods::PlayerFolders()) files.push_back(folder / "looks.txt");
++    std::vector<std::filesystem::file_time_type> times;
++    for (const auto& file : files) {
++        std::error_code ec;
++        const auto time = std::filesystem::last_write_time(file, ec);
++        times.push_back(ec ? std::filesystem::file_time_type::min() : time);
+     }
+-    if (time == g_looksTime) return;
+-    g_looksTime = time;
++    if (times == g_looksTimes) return;
++    g_looksTimes = times;
+     g_looks.clear();
+-    std::ifstream in(file);
+-    std::string line;
+-    while (std::getline(in, line)) {
+-        const auto hash = line.find('#');
+-        if (hash != std::string::npos) line.resize(hash);
+-        std::istringstream words(line);
+-        Look look{};
+-        if (!(words >> look.character >> look.last)) continue;
+-        std::string word;
+-        while (words >> word) {
+-            if (look.first.empty() && word.size() > 2) look.first = word;
+-            else look.position = word;
++    for (const auto& file : files) {
++        std::ifstream in(file);
++        std::string line;
++        while (std::getline(in, line)) {
++            const auto hash = line.find('#');
++            if (hash != std::string::npos) line.resize(hash);
++            std::istringstream words(line);
++            Look look{};
++            if (!(words >> look.character >> look.last)) continue;
++            std::string word;
++            while (words >> word) {
++                if (look.first.empty() && word.size() > 2) look.first = word;
++                else look.position = word;
++            }
++            g_looks.push_back(std::move(look));
+         }
+-        g_looks.push_back(std::move(look));
+     }
+ }
+ }  // namespace
+@@ -523,6 +533,8 @@ void MakePasswords(CpuContext* ctx) {
+         const std::filesystem::path file = Folder() / (fileName + " password.txt");
+         std::error_code ec;
+         if (std::filesystem::exists(file, ec)) continue;
++        // A mod's player (mods.h, players/) that brings its password.
++        if (std::filesystem::exists(p.file.parent_path() / (fileName + " password.txt"), ec)) continue;
+         // An ordinary look and an MLB team, picked from the name so the same player always gets the same.
+         Record r = p.record;
+         uint32_t hash = 2166136261u;

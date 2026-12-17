@@ -44,6 +44,14 @@ New-Item -ItemType File -Force "$build\portable.txt" | Out-Null
 New-Item -ItemType Directory -Force "$build\launcher" | Out-Null
 Copy-Item (Join-Path $root 'assets\launcher\*.png') "$build\launcher" -Force
 New-Item -ItemType Directory -Force "$build\UserData" | Out-Null
+# The mods that come with the game (repository mods/, e.g. SuccessPlayers): each one is refreshed next
+# to the exe; the player's own mods there are left alone. They start off (launcher > MODS).
+foreach ($mod in Get-ChildItem (Join-Path $root 'mods') -Directory -ErrorAction SilentlyContinue) {
+    $dest = Join-Path "$build\mods" $mod.Name
+    if (Test-Path -LiteralPath $dest) { Remove-Item -Recurse -Force -LiteralPath $dest }
+    New-Item -ItemType Directory -Force "$build\mods" | Out-Null
+    Copy-Item -LiteralPath $mod.FullName "$build\mods" -Recurse -Force
+}
 $dvd = Join-Path $root 'local\disc\DATA'
 # Only point paths.dvd_root at the disc; keep every other setting (video, controls) the user saved.
 $config = "$build\UserData\Config.toml"

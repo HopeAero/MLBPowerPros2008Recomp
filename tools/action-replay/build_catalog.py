@@ -1,13 +1,16 @@
 """Build the AR Codes catalog (runtime/include/ar_catalog.h) from the code sheet.
 
 Inputs are the sheet's "AR Codes" and "Value Lists" tabs exported as CSV (File > Download > CSV):
-  ar_codes.csv     Category, Code, Line, Location (address), AR code, Byte size, Description[, ...]
+  ar_codes.csv     Category, Code, Line, Location (address), AR code, Byte size, Right side (min-max),
+                   Description[, ...] (the Right side column is optional; columns are found by header)
   value_lists.csv  List, Value (hex), Meaning
 
 Each code becomes one entry of the F10 "AR Codes" window, grouped by Category in sheet order:
   - a code whose lines are all fixed values is an on/off toggle;
   - a code with x digits in a value (01036B89 0000000x) is edited: each line becomes a field, labelled
     from its Description, and the x digits are the value the player picks.
+A line's "Right side (min-max)" cell is shown at the right of its value box (empty: the range the x
+digits allow), and a range at the end of its label is dropped.
 A line description "(see Value Lists: Items)" gives that code's fields a drop-down from the Value
 Lists tab; a description such as "Day = 0, Night = 1." gives the line its own drop-down (values are
 hex digits, as in the code).
@@ -48,11 +51,12 @@ LABEL_FIXES = {
 }
 
 SEE_LIST = re.compile(r"\s*\(see Value Lists: ([^)]+)\)\.?")
+TRAILING_RANGE = re.compile(r"[,.]?\s*\(?\b[0-9A-Fa-f]+\s*(?:-|to)\s*[0-9A-Fa-f]+\)?\.?\s*$")
 INLINE_OPTION = re.compile(r"([A-Za-z0-9][A-Za-z0-9 ]*?) = ([0-9A-Fa-f]+)")
 
 
 def c_string(text):
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\t", "\\t") + '"'
 
 
 def read_value_lists(path):
@@ -99,18 +103,23 @@ def split_note(description):
 
 def read_codes(path, value_lists):
     codes = OrderedDict()
-    with open(path, newline="", encoding="utf-8") as handle:
+    with open(path, newline="", encoding="utf-8-sig") as handle:
         reader = csv.reader(handle)
-        next(reader, None)
+        header = [cell.strip().lower() for cell in next(reader, [])]
+        # The sheet's "Right side (min-max)" column (G): shown at the right of the line's value box.
+        range_col = next((i for i, cell in enumerate(header) if cell.startswith("right side")), None)
+        desc_col = next((i for i, cell in enumerate(header) if cell == "description"), 6)
         for row in reader:
-            row += [""] * (7 - len(row))
-            category, name, line_no, _, ar, _, description = (cell.strip() for cell in row[:7])
+            row += [""] * (max(desc_col, range_col or 0) + 1 - len(row))
+            category, name, line_no, _, ar = (cell.strip() for cell in row[:5])
+            description = row[desc_col].strip()
+            right = row[range_col].strip() if range_col is not None else ""
             if not category or not name or not ar:
                 continue
             line_no = int(line_no) if line_no.isdigit() else len(codes.get((category, name), {}).get("lines", [])) + 1
             ar = LINE_FIXES.get((name, line_no), ar)
             code = codes.setdefault((category, name), {"category": category, "name": name, "lines": [], "notes": []})
-            code["lines"].append({"no": line_no, "ar": ar, "description": description})
+            code["lines"].append({"no": line_no, "ar": ar, "description": description, "right": right})
 
     result = []
     for code in codes.values():
@@ -160,6 +169,10 @@ def read_codes(path, value_lists):
                     options = value_lists[list_name]
                 label = LABEL_FIXES.get((code["name"], line["no"]), label) or (
                     code["name"] if len(code["lines"]) == 1 else f"Line {line['no']}")
+                if digits and line["right"]:
+                    # Column G replaces any range written in the label; the editor shows it at the right.
+                    label = TRAILING_RANGE.sub("", label).strip() or label
+                    label = f"{label}\t{line['right']}"
             lines.append({"command": command, "value": value, "digits": digits, "label": label, "options": options})
         if editable and code.get("shared"):
             for line in lines:

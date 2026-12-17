@@ -21,6 +21,7 @@ mods\
     roster\        a PowerUp / PowerUp+ roster (.dat)
     schedule\      Season mode schedules (<year>.csv)
     callnames\     new names for the commentators (callnames.toml + WAV or MP3)
+    players\       Success players: passwords, looks.txt and saved players (.ppr)
 ```
 
 `mod.toml` is optional; without it, the folder name is used:
@@ -52,6 +53,11 @@ description = "Uniforms redrawn at 4x."
   - A year's real schedule is downloaded from the launcher (TOOLS > SEASON EDITOR, `docs/en/season-studio.md`, 2002 to 2026) or with `python tools/season_schedule.py mlb 2026 mymod/schedule/2026.csv`. If it does not fit the game's season (3/19 to 10/1, 16 games a day), the game places it a few days earlier or later without losing games. To play the 2026 schedule in the first year, save it as `schedule/2008.csv`, or better make a season pack (below).
   - The schedule does not change divisions: for Houston to count in the AL West a season pack needs `[divisions]` (below). The DH in both leagues is separate (`dh = "both"` or the launcher option). Details in `docs/en/reverse-engineering.md`, "Game schedule".
 - **`callnames/`**: new player names the commentators say, which also appear in the editor's voice list (Arrange › VOICE SETUP) and in PowerUp+'s voice picker. Details in [Callnames](#callnames).
+- **`players/`**: Success players to share.
+  - `<First Last> password.txt`: a player's password. With the mod on, **My Data > Password Input > Import** lists it after your own files, with the mod's folder name in brackets.
+  - `looks.txt`: players drawn as a Success character (own head and face) wherever they play, one per line, `<character id> <last name> [<first name>] [<position>]` (4002 Marvin to 4016). It is read after your own `UserData\players\looks.txt`, so your lines win. With a `looks.txt`, the mod turns on the Success Teams support those faces need even with that option off, so the Success teams also show up in Exhibition.
+  - `.ppr` files saved with Player Transfer (F10): its **Put on a team** list shows them with yours.
+  - The game comes with one: **Success Players** (`mods\SuccessPlayers`, 14 players, off until you turn it on).
 - **`riivolution/`**: Riivolution XMLs (`<wiidisc>`) valid for `RL8E54`. The mod folder acts as the SD root.
   - File patches work.
   - **Memory** patches only work for data: the game code is already translated to native, so changing PowerPC instructions in memory has no effect. The same goes for Gecko/Action Replay codes that modify code.

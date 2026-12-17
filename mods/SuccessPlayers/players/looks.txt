@@ -1,0 +1,16 @@
+# Players drawn as a Success character (own head and face) wherever they play.
+# <character id> <last name> [<first name>] [<position>]   4002 Marvin, 4005 Sittch, 4004 Jonathan ...
+4002 Lesman Marvin
+4003 Star Gilgamesh
+4004 Diamond Jonathan
+4005 W Sittch
+4006 Henry Frank
+4007 Osam Tom
+4008 Joey Envry
+4009 Cooper Terry
+4011 Hudson Walter
+4012 Wall Rocky
+4013 Slow Jim
+4014 Morgan Rugged
+4015 Bell Matt
+4016 Pithecus Scott

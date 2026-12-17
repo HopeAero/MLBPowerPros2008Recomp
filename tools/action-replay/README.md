@@ -14,6 +14,8 @@ which `tools/patches/wiicompiled-action-replay.patch` creates.
 ## How the sheet becomes the window
 
 - Column 1 (**Category**) is the first screen. Categories show in sheet order.
+- Column G (**Right side (min-max)**) is the text shown at the right of a line's value box in the
+  editor (any text: `0-30`, `1-15`, `-30 to 30`). Empty shows the range the `x` digits allow.
 - A code whose lines are all fixed is an on/off checkbox.
 - A code with `x` digits (for example `01036B89 0000000x`) gets an **Edit** button. Each line becomes a
   field with a tick box ("set this one"), a number, and a drop-down when the line names a value list

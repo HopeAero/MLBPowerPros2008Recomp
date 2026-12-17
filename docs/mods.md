@@ -21,6 +21,7 @@ mods\
     roster\        un roster de PowerUp / PowerUp+ (.dat)
     schedule\      calendarios del modo Temporada (<año>.csv)
     callnames\     nombres nuevos para los comentaristas (callnames.toml + WAV o MP3)
+    players\       jugadores de Success: contraseñas, looks.txt y jugadores guardados (.ppr)
 ```
 
 `mod.toml` es opcional; sin él se usa el nombre de la carpeta:
@@ -52,6 +53,11 @@ description = "Uniformes redibujados a 4x."
   - El calendario real de un año se descarga desde el launcher (HERRAMIENTAS > EDITOR DE TEMPORADA, `docs/season-studio.md`, de 2002 a 2026) o con `python tools/season_schedule.py mlb 2026 mimod/schedule/2026.csv`. Si no cabe en la temporada del juego (19/3 a 1/10, 16 partidos por día), el juego lo coloca unos días antes o después sin perder partidos. Para jugar el calendario de 2026 en el primer año, guárdalo como `schedule/2008.csv`, o mejor haz un paquete de temporada (abajo).
   - El calendario no cambia las divisiones: para que Houston cuente en la AL West hace falta `[divisions]` en un paquete de temporada (abajo). El DH en las dos ligas es aparte (`dh = "both"` o la opción del launcher). Detalles en `docs/ingenieria-inversa.md`, «Calendario de partidos».
 - **`callnames/`**: nombres de jugador nuevos que dicen los comentaristas y que salen en la lista de voces del editor (Arrange › VOICE SETUP) y en el selector de voz de PowerUp+. Detalles en [Callnames](#callnames).
+- **`players/`**: jugadores de Success para compartir.
+  - `<Nombre Apellido> password.txt`: la contraseña de un jugador. Con el mod activado, **My Data > Password Input > Import** la muestra después de tus archivos, con el nombre de la carpeta del mod entre corchetes.
+  - `looks.txt`: jugadores que se dibujan como un personaje de Success (su cabeza y su cara) donde jueguen, uno por línea, `<id del personaje> <apellido> [<nombre>] [<posición>]` (4002 Marvin a 4016). Se lee después de tu `UserData\players\looks.txt`, así que tus líneas ganan. Con un `looks.txt`, el mod activa el soporte de Success Teams que necesitan esas caras aunque la opción esté apagada, así que los equipos de Success también salen en Exhibición.
+  - Archivos `.ppr` guardados con Player Transfer (F10): la lista de **Put on a team** los muestra junto a los tuyos.
+  - El juego trae uno: **Success Players** (`mods\SuccessPlayers`, 14 jugadores, apagado hasta que lo actives).
 - **`riivolution/`**: XML de Riivolution (`<wiidisc>`) válidos para `RL8E54`. La carpeta del mod hace de raíz de la SD.
   - Los parches de archivos funcionan.
   - Los parches de **memoria** solo sirven para datos: el código del juego ya está traducido a nativo, así que cambiar instrucciones PowerPC en memoria no tiene efecto. Lo mismo pasa con los códigos Gecko/Action Replay que modifican código.

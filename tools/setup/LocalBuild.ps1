@@ -214,6 +214,13 @@ if ($Stage) {
 New-Item -ItemType File -Force (Join-Path $game 'portable.txt') | Out-Null
 # Player mods live here (the launcher's MODS screen); a reinstall never touches them.
 New-Item -ItemType Directory -Force (Join-Path $game 'mods') | Out-Null
+# The mods that come with the game (repository mods/, e.g. SuccessPlayers): each is refreshed; the
+# player's own mods and which ones are on (Config.toml) are kept.
+foreach ($mod in Get-ChildItem (Join-Path $workspace 'mods') -Directory -ErrorAction SilentlyContinue) {
+    $dest = Join-Path (Join-Path $game 'mods') $mod.Name
+    if (Test-Path -LiteralPath $dest) { Remove-Item -Recurse -Force -LiteralPath $dest }
+    Copy-Item -LiteralPath $mod.FullName (Join-Path $game 'mods') -Recurse -Force
+}
 $userData = Join-Path $game 'UserData'
 New-Item -ItemType Directory -Force $userData | Out-Null
 $config = Join-Path $userData 'Config.toml'
