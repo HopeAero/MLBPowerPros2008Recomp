@@ -7,9 +7,9 @@ Generado por `tools/native_catalog.py` (no editar a mano). Cada fila es una func
 - **Juego:** cambios de comportamiento y mejoras (temporadas largas, draft, Arrange, opciones...); en un port desde el decomp serían parches sobre el C.
 - **Decomp:** porcentaje del informe de objdiff (puede ir atrasado respecto de las fuentes).
 
-Total: 581 funciones nativas y 85 constantes cambiadas al traducir.
+Total: 582 funciones nativas y 85 constantes cambiadas al traducir.
 
-## Juego: cambios y mejoras (299)
+## Juego: cambios y mejoras (300)
 
 ### `hle/mlb/action_replay/ar_805ED0F0.cpp` (1)
 
@@ -318,6 +318,14 @@ optional lighter graphics (launcher VIDEO tab, Config.toml [video] shadows, crow
 | `0x806DA22C` | `fn_1_164BD8` |  | `MLB_CharShadowMode_806DA22C` | 171 |  |
 | `0x806E4DBC` | `fn_1_16F768` |  | `MLB_BatSetVisible_806E4DBC` | 187 |  |
 | `0x80C60A94` | `fn_1_6EB440` |  | `MLB_StadiumVisibility_80C60A94` | 198 |  |
+
+### `hle/mlb/head_extra.cpp` (1)
+
+Optional rigid attachment after an ordinary player's head (MLBPP_HEAD_EXTRA=1). RL8E54, reverse-engineering notes section 24. No change to the queued head or its shared model.
+
+| Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
+|---|---|---|---|---|---|
+| `0x80015C10` | `fn_80015C10` |  | `MLB_HeadExtra_80015C10` | 257 | Draw the original once, then attach an independent rigid model to a visible player head. |
 
 ### `hle/mlb/life_calendar.cpp` (1)
 

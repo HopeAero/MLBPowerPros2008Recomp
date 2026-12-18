@@ -1,0 +1,285 @@
+diff --git a/runtime/src/hle/mlb/game_heaps.cpp b/runtime/src/hle/mlb/game_heaps.cpp
+index 70c89ea..bf711eb 100644
+--- a/runtime/src/hle/mlb/game_heaps.cpp
++++ b/runtime/src/hle/mlb/game_heaps.cpp
+@@ -36,6 +36,9 @@ uint32_t ReserveGuestMemory(uint32_t low, uint32_t high);
+ namespace button_icons {
+ uint32_t ReserveGuestMemory(uint32_t low, uint32_t high);
+ }
++namespace head_extra {
++uint32_t ReserveGuestMemory(uint32_t low, uint32_t high);
++}
+ 
+ namespace mlb_heaps {
+ 
+@@ -76,6 +79,7 @@ uint32_t Setup(CpuContext* cpu) {
+     set(kMem2Hi, arrange_stadium::ReserveGuestMemory(lo2, get(kMem2Hi)));  // HOME STADIUM names of mod stadiums
+     set(kMem2Hi, options_port::ReserveGuestMemory(lo2, get(kMem2Hi)));  // PORT SETTINGS' high-resolution words
+     set(kMem2Hi, button_icons::ReserveGuestMemory(lo2, get(kMem2Hi)));  // Xbox icons of the game's prompts
++    set(kMem2Hi, head_extra::ReserveGuestMemory(lo2, get(kMem2Hi)));
+     const uint32_t arena2 = (get(kMem2Hi) - lo2) & ~31u;
+     const uint32_t size2 = std::max(arena2, kRetailMem2HeapSize);
+     set(kMem2Lo, (lo2 + size2 + 31) & ~31u);
+diff --git a/runtime/src/hle/mlb/head_extra.cpp b/runtime/src/hle/mlb/head_extra.cpp
+new file mode 100644
+index 0000000..cc03a1d
+--- /dev/null
++++ b/runtime/src/hle/mlb/head_extra.cpp
+@@ -0,0 +1,257 @@
++// Optional rigid attachment after an ordinary player's head (MLBPP_HEAD_EXTRA=1).
++// RL8E54, reverse-engineering notes section 24. No change to the queued head or its shared model.
++#include <algorithm>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <fstream>
++
++#include "abi_bridge.h"
++#include "gx_guest_write.h"
++#include "hle_stubs.h"
++#include "memory.h"
++#include "ppc_runtime.h"
++
++extern "C" void func_80015C10(CpuContext*);
++extern "C" void func_80015D60(CpuContext*);
++
++namespace head_extra {
++namespace {
++constexpr uint32_t kModelVtable = 0x80146798, kHeadVtable = 0x80D5F708;
++constexpr uint32_t kContext = 0x120, kMarker = 0x13C, kBytes = 0x140;
++constexpr uint32_t kPJ7M = 0x504A374D;
++uint32_t arena = 0, hair = 0;
++
++bool Valid(uint32_t addr, uint32_t size) {
++    return addr >= 0x80000000 && !(addr & 3) && Memory::Contains(addr, size);
++}
++
++bool Model(uint32_t header) {
++    if (!Valid(header, 0x28) || Memory::Read32(header) != kPJ7M || Memory::Read32(header + 4) != 0x28)
++        return false;
++    const uint32_t root = Memory::Read32(header + 0xC);
++    return Valid(root, 0x44) && Memory::Read32(root) == 9 && Valid(Memory::Read32(root + 4), 0x24);
++}
++
++// H is embedded at C+0x550. Its callback points to C+0x44, independently of the scene parent.
++uint32_t HeadSet(uint32_t h) {
++    if (!Valid(h, 4) || Memory::Read32(h) != kHeadVtable) return 0;
++    const uint32_t c = h - 0x550;
++    if (!Valid(c, 0x1BD4) || Memory::Read32(h + 0x114) != 1 || Memory::Read32(h + 0x11C) != c + 0x44 ||
++        (Memory::Read8(h + 0x24) & 0xC0) != 0x40) return 0;
++    // Exclude Mii, special Success, costume and camera models, including shared Long2 heads.
++    const uint32_t role = Memory::Read32(c + 0x1B74);
++    if (Memory::Read32(c + 0x248) || Memory::Read32(c + 0x1BCC) <= 14 ||
++        Memory::Read32(c + 0x1BD0) != 0xFFFFFFFF || role > 12 || role == 9 || role == 10) return 0;
++    const uint32_t i = Memory::Read32(c + 0x50);
++    const uint32_t set = Memory::Read32(c + 0x40);
++    if (i > 15 || i == 2 || !Valid(set, 0x8D8) || Memory::Read32(c + 0x48) != set + 0x280) return 0;
++    const uint32_t entry = set + 0x2FC + 0x14 * i;
++    const uint32_t head = Memory::Read32(h + 0xF0);
++    if (Memory::Read32(entry + 0xC) != head || !Model(head)) return 0;
++    return set;
++}
++
++uint32_t EarGuard(uint32_t set) {
++    // 0x806EBADC loads these independently. Never keep a pointer across pack changes.
++    struct Part { uint32_t offset, pack, id; };
++    constexpr Part parts[] = {{0x888, 0x681, 0x400806D0}, {0x89C, 0x685, 0x4002F010},
++                              {0x8B0, 0x684, 0x40023850}};
++    for (const auto& part : parts) {
++        const uint32_t entry = set + part.offset;
++        if (Memory::Read32(entry + 4) != part.pack || Memory::Read32(entry + 8) != part.id) continue;
++        const uint32_t model = Memory::Read32(entry + 0xC);
++        if (Model(model)) return model;
++    }
++    return 0;
++}
++
++// Standalone, trusted hair_pj7m.py output only. It has no pack ID. Relocate the known pointer
++// fields, never scan for tagged words (many floats and display-list bytes look like pointers).
++// Reject other layouts before handing the image to the renderer.
++bool RelocateHair(uint32_t base, uint32_t size) {
++    const auto word = Memory::Read32;
++    const auto fix = [=](uint32_t field, uint32_t bytes, uint32_t align = 4) -> uint32_t {
++        const uint32_t offset = word(field) - 0x40000000;
++        if (offset < 0x28 || offset > size || bytes > size - offset || offset % align) return 0;
++        Memory::Write32(field, base + offset);
++        return base + offset;
++    };
++    if (size < 0x28 || word(base) != kPJ7M || word(base + 4) != 0x28 || word(base + 0x18) != 1 ||
++        word(base + 0x10) || word(base + 0x14) || !fix(base + 8, 1)) return false;
++    const uint32_t root = fix(base + 12, 0x44);
++    if (!root || word(root) != 9 || !fix(root + 0x40, 1)) return false;
++    for (uint32_t i = 0x10; i < 0x40; i += 4)
++        if (word(root + i)) return false;
++    const uint32_t scene = fix(root + 4, 0x24), textures = fix(root + 8, 16), palettes = fix(root + 12, 16);
++    if (!scene || !textures || !palettes || word(textures + 8) || word(palettes + 8)) return false;
++    const uint32_t tex = fix(textures, 0x24), pal = fix(palettes, 0x1C);
++    if (!tex || !pal || word(tex + 4) != 0x82000000 || word(pal) != (256u << 16) ||
++        word(pal + 4) != 0x81006000) return false;
++    const uint32_t height = Memory::Read16(tex), width = Memory::Read16(tex + 2);
++    if (!height || !width || height % 4 || width % 8 || !fix(tex + 8, width * height, 32) ||
++        !fix(pal + 8, 512, 32)) return false;
++    // Equivalent to 0x8000BE08's table conversions for C8 and RGB5A3.
++    Memory::Write32(tex + 4, 9);
++    Memory::Write32(pal + 4, 2);
++    for (uint32_t i = 0; i < 4; ++i) {
++        if (word(tex + 12 + 4 * i) != 0x82000000) return false;
++        Memory::Write32(tex + 12 + 4 * i, i < 2 ? 0 : 1);
++    }
++
++    const uint32_t count = word(scene + 0x18);
++    if (word(scene) != 1 || word(scene + 8) != 1 || word(scene + 16) != 1 ||
++        word(scene + 32) != 0x37 || !count || count > 2) return false;
++    const uint32_t node = fix(scene + 4, 12), matrices = fix(scene + 12, 4);
++    const uint32_t map = fix(scene + 20, 0x4C), materials = fix(scene + 28, count * 0x34);
++    if (!node || !matrices || !fix(matrices, 4) || word(word(matrices)) != 0x01000000 ||
++        !map || Memory::Read16(map) || !materials || !fix(node + 8, 1)) return false;
++    for (uint32_t i = 0; i < count; ++i)
++        if (Memory::Read16(materials + 0x34 * i + 2) != 0) return false;
++
++    const uint32_t meshes = Memory::Read16(node);
++    if (!meshes || meshes > 256) return false;
++    const uint32_t list = fix(node + 4, 8 * meshes);
++    if (!list) return false;
++    for (uint32_t i = 0; i < meshes; ++i) {
++        const uint32_t entry = list + 8 * i, mesh = fix(entry + 4, 0x1C);
++        if (!mesh || Memory::Read16(entry) >= count || Memory::Read16(entry + 2) != 1 || word(mesh)) return false;
++        const uint32_t length = word(mesh + 4), dl = fix(mesh + 8, length, 32);
++        if (!dl || !length || length % 32) return false;
++        // The writer emits triangles with PNMTXIDX 0 and four big-endian 16-bit indices.
++        uint32_t elements[4]{};
++        for (uint32_t pos = dl; pos < dl + length;) {
++            const uint8_t op = Memory::Read8(pos++);
++            if (!op) continue;
++            if (op != 0x90 || dl + length - pos < 2) return false;
++            const uint32_t vertices = Memory::Read16(pos);
++            pos += 2;
++            if (vertices % 3 || vertices > (dl + length - pos) / 9) return false;
++            for (uint32_t j = 0; j < vertices; ++j, pos += 9) {
++                if (Memory::Read8(pos)) return false;
++                for (uint32_t k = 0; k < 4; ++k)
++                    elements[k] = std::max(elements[k], Memory::Read16(pos + 1 + 2 * k) + 1u);
++            }
++        }
++        constexpr uint32_t stride[] = {12, 12, 4, 8};
++        for (uint32_t k = 0; k < 4; ++k)
++            if (!elements[k] || !fix(mesh + 12 + 4 * k, elements[k] * stride[k], 32)) return false;
++    }
++    return true;
++}
++
++void Pose(uint32_t h) {
++    if (hair) {
++        std::memcpy(Memory::GetPointer(arena + 0xC0, 48), Memory::GetPointer(h + 0xC0, 48), 48);
++        return;
++    }
++    // The right ear guard is centred near (-3.75, 1.1, 0). Put its base on the crown at y ~ 5.7.
++    // Postmultiply the traversed matrix by a local translation and uniform scale.
++    for (uint32_t row = 0; row < 3; ++row) {
++        const uint32_t src = h + 0xC0 + row * 16, dst = arena + 0xC0 + row * 16;
++        const float x = Memory::ReadFloat32(src), y = Memory::ReadFloat32(src + 4);
++        Memory::WriteFloat32(dst, x * 1.25f);
++        Memory::WriteFloat32(dst + 4, y * 1.25f);
++        Memory::WriteFloat32(dst + 8, Memory::ReadFloat32(src + 8) * 1.25f);
++        Memory::WriteFloat32(dst + 12, Memory::ReadFloat32(src + 12) + 4.69f * x + 6.8f * y);
++    }
++}
++
++// Keep the saved register file and all head-specific work out of the disabled path.
++MKW_PPC_NO_INLINE void DrawEnabled(CpuContext* ctx) {
++    const uint32_t h = ctx->gpr[3];
++    // The game's own hair piece (Parts pack 0x686, drawable C+0xF50, style C+0x1B94; 0x806D8F7C selects it) would
++    // poke through the new hair: with a hair model loaded, skip it for the characters that get one.
++    if (hair && h >= 0xA00 && HeadSet(h - 0xA00)) return;
++    // MLBPP_HEAD_EXTRA_HIDEHEAD=1 (diagnostic): skip the head itself, to see what covers the extra model.
++    static const bool hideHead = [] { const char* v = std::getenv("MLBPP_HEAD_EXTRA_HIDEHEAD"); return v && *v == '1'; }();
++    const uint32_t set = HeadSet(h);
++    if (!(hideHead && set)) func_80015C10(ctx);
++    if (!set || Memory::Read32(arena + kMarker) != (arena ^ hair)) return;
++    const uint32_t sda = ctx->gpr[13];
++    // The same defaults used by 0x80015A98. Borrow the one-pass handler for this synchronous
++    // call and copy the default material context so its temporary root belongs to this draw.
++    const uint32_t handler = Memory::Read32(sda - 0x70AC);
++    const uint32_t context = Memory::Read32(sda - 0x70D8);
++    if (!Valid(handler, 0x10) || Memory::Read32(handler) != 0x80168A08 ||
++        !Valid(context, 0x1C) || Memory::Read32(context) != 0x80168960) return;
++    const uint32_t model = hair ? hair : EarGuard(set);
++    if (!model) return;
++
++    std::memcpy(Memory::GetPointer(arena + kContext, 0x1C), Memory::GetPointer(context, 0x1C), 0x1C);
++    std::memcpy(Memory::GetPointer(arena + 0x30, 16), Memory::GetPointer(h + 0x30, 16), 16);
++    Memory::Write32(arena + 0xF0, model);
++    Memory::Write32(arena + 0xF4, Memory::Read32(h + 0xF4));
++    Memory::Write32(arena + 0xF8, handler);
++    Memory::Write32(arena + 0xFC, arena + kContext);
++    Pose(h);
++
++    // Preserve the original return, including volatile registers. The generic draw binds its own
++    // state and closes its context. Restore the current root, scene and view transform afterwards.
++    const CpuContext saved = *ctx;
++    const uint32_t root = Memory::Read32(sda - 0x709C), scene = Memory::Read32(sda - 0x7098);
++    const uint32_t bindingMode = Memory::Read32(sda - 0x759C) + 0x205B;  // written by 0x8005F45C
++    const uint8_t mode = Memory::Read8(bindingMode);
++    ctx->gpr[3] = arena;
++    func_80015C10(ctx);
++    Memory::Write8(bindingMode, mode);
++    Memory::Write32(sda - 0x709C, root);
++    Memory::Write32(sda - 0x7098, scene);
++    ctx->gpr[3] = h;
++    func_80015D60(ctx);
++    *ctx = saved;
++
++    static uint32_t seen = 0;
++    const uint32_t c = h - 0x550, role = Memory::Read32(c + 0x1B74);
++    if (!(seen & (1u << role))) {
++        seen |= 1u << role;
++        std::fprintf(stderr, "[head-extra] drew role=%u index=%u H=%08x model=%08x\n",
++                     role, Memory::Read32(c + 0x50), h, model);
++    }
++}
++}  // namespace
++
++uint32_t ReserveGuestMemory(uint32_t low, uint32_t high) {
++    arena = hair = 0;
++    const char* flag = std::getenv("MLBPP_HEAD_EXTRA");
++    if (!flag || std::strcmp(flag, "1") != 0) return high;
++    const char* path = std::getenv("MLBPP_HEAD_EXTRA_PJ7M");
++    std::ifstream file;
++    uint32_t size = 0;
++    if (path && *path) {
++        file.open(path, std::ios::binary | std::ios::ate);
++        const std::streamoff length = file.tellg();
++        if (length < 0x28 || length > 1024 * 1024) {
++            std::fprintf(stderr, "[head-extra] missing or invalid PJ7M file\n");
++            return high;
++        }
++        size = static_cast<uint32_t>(length);
++    }
++    const uint32_t bytes = kBytes + size, base = (high - bytes) & ~31u;
++    if (high < bytes || base < low || base - low < 0x033DF800 || !Valid(base, bytes)) return high;
++    if (size) {
++        const uint32_t data = base + kBytes;
++        if (!file.seekg(0).read(reinterpret_cast<char*>(Memory::GetPointer(data, size)), size) ||
++            !RelocateHair(data, size)) {
++            std::fprintf(stderr, "[head-extra] unsupported PJ7M layout\n");
++            return high;
++        }
++        GxGuestWrite::NotifyWrite(data, size);
++        hair = data;
++    }
++    arena = base;
++    std::memset(Memory::GetPointer(base, kBytes), 0, kBytes);
++    Memory::Write32(base, kModelVtable);
++    Memory::Write32(base + kMarker, base ^ hair);
++    std::fprintf(stderr, "[head-extra] drawable at %08x\n", base);
++    return base;
++}
++}  // namespace head_extra
++
++// Draw the original once, then attach an independent rigid model to a visible player head.
++extern "C" void MLB_HeadExtra_80015C10(CpuContext* ctx) {
++    if (!head_extra::arena) return func_80015C10(ctx);
++    head_extra::DrawEnabled(ctx);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80015C10, MLB_HeadExtra_80015C10, "MLB_HeadExtra_80015C10");

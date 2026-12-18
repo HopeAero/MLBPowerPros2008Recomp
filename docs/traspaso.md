@@ -2,6 +2,27 @@
 
 Estado para la próxima sesión o IA. Se sobrescribe al cerrar cada tanda de trabajo; el historial está en `git log -p docs/traspaso.md`. Las secciones de abajo son notas por fase de sesiones anteriores.
 
+## Peinados de Pawapuro 2026 en 2008 (18 de diciembre de 2026, rama `port-settings`, sin commit)
+
+- **Fuente:** `PM_D_EDIT.CHK` del volcado del usuario de Pawapuro 2026 (`D:\Power Pros 2026`), copia privada en
+  `local/pp2026/chk/`. Formato en `docs/pp2026-partes.md`. 2008 **sí** tiene pelo como pieza aparte (pack Parts `0x686`, 31 modelos,
+  dibujable `C+0xF50`, estilo `C+0x1B94`, 14 texturas RGBA8 de color; ver `local/pp2026/astra-hair-render-report.md`).
+  Los peinados nuevos van como modelo extra rígido y el pelo original se oculta (si no, asoma: era la franja oscura).
+- **Herramientas** (`tools/pp2026/`, pruebas sintéticas pasan): `pp2026_parts.py` (lista y exporta a OBJ/PNG),
+  `hair_pj7m.py` (ajuste a la cabeza de 2008 ×10,108, recorte bajo la visera, PJ7M Up/Middle/Long y `_met`, vista
+  previa). Salidas en `local/pp2026/out/`.
+- **Runtime:** parche `wiicompiled-head-extra` (último de la cadena), `hle/mlb/head_extra.cpp`: envuelve
+  `0x80015C10` y, tras dibujar la cabeza de un jugador normal (`C+0x550`), dibuja un modelo con su matriz final
+  (`H+0xC0`). Apagado por defecto; `MLBPP_HEAD_EXTRA=1` dibuja la orejera de prueba y
+  `MLBPP_HEAD_EXTRA_PJ7M=<ruta>` un peinado de `hair_pj7m.py`. **Comprobado** en el partido automático (60 s, una
+  corrida por modo): el modelo sigue la cabeza de bateador, pitcher y fildeadores, 59,8 fps, p95 17,1 ms igual que sin
+  él; con `pM_U_hair_001` el pelo sale bajo el casco del bateador. Con el pelo original oculto (`C+0xF50` se salta en
+  el mismo envoltorio) desaparece la franja oscura (`local/pp2026/out/hook/nostock.png`).
+- **Falta:** color de pelo del jugador (paleta `C+0x1CC`; ahora usa la primera de Common), elegir Up/Middle/Long y
+  `_met` por la selección viva, estilo por jugador (guardado aparte) y fila en el editor de apariencia
+  (`0x805863A8`), vista previa del editor, Success/MLB Life, convertir los ~139 estilos. Informes de Astra en
+  `local/pp2026/astra-*.md`.
+
 ## PORT SETTINGS: los ajustes del launcher dentro del juego (15 de diciembre de 2026, rama `port-settings`, en curso)
 
 - **Diseño y plan:** `docs/superpowers/specs/2026-12-15-ajustes-en-el-juego-design.md` y
