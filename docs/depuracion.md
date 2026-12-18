@@ -4,7 +4,7 @@ Herramientas para encontrar fallos en cualquier modo (Exhibition, Temporada, MLB
 
 ## Consola de depuración
 
-Apagada por defecto. Se enciende con la variable de entorno `MLBPP_DEBUG=1` al arrancar el juego (también en el port que reciben los jugadores: así un tester puede mandar su registro).
+Apagada por defecto. Se enciende con **AJUSTES > INTERFAZ > MODO DESARROLLADOR** en el launcher (`[debug] developer_mode = true`, sin variables: así un tester puede mandar su registro) o con la variable de entorno `MLBPP_DEBUG=1` al arrancar el juego. Además de `UserData/debug/debug.log`, cada partida deja su salida completa (versión, mensajes de cada parche como `[two-way]`) en `UserData/Logs/<producto>_<hora>_pid<pid>/console.log` (instalación portable) o en `%LOCALAPPDATA%\WiiCompiled\Logs`; se borran a los 4 días.
 
 - **Comandos:** se escriben en `<datos del usuario>\debug\cmd.txt`, uno por línea (en la build de desarrollo, `local\wiicompiled-mlb\build\UserData\debug\cmd.txt`). El juego los ejecuta en el cuadro siguiente y borra el archivo.
 - **Resultados:** en la consola (líneas `[debug]`) y en `<datos del usuario>\debug\debug.log`.

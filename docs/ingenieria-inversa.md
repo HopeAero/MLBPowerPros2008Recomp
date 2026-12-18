@@ -1107,6 +1107,38 @@ Detalle del cambio de escena, las fábricas y el framework de pantallas: «Frame
 **Modo Temporada, recorrido con el mando** (19 de octubre de 2026; mando de GameCube por guion, `WIICOMPILED_PAD_SCRIPT`):
 - **Arranque hasta el menú principal:** aviso de la correa (dos A) → «Loading data» → logos de Konami, 2K Sports, licencias y Power Pros Production (se saltan con Start) → título hacia los 32 s → pantalla de mandos («You can use the following Controllers»), que espera una pulsación → menú principal.
 - **Menú principal:** 12 opciones en 3 filas: Exhibition, Success, Home Run, Practice / MLB Life, Season, League, Arrange / Wii Remote, Shop, Baseball Cards, My Data. El cursor empieza en Exhibition. Al cambiar de mando sale «1P Nintendo GameCube Controller detected».
+  - **Cómo está hecho** (15 de diciembre de 2026; análisis estático, decomp y el botón PORT SETTINGS del recomp).
+    El detalle completo está en `local/analysis/mainmenu-button/informe.md` e `implementacion.md`.
+    - **Escena y fases:**
+      - Escena 5, en C++: fábrica `0x80643330` (objeto de `0x8120` bytes), constructor `0x806433A4`, destructor
+        `0x806437BC`, vtable `0x80D4D8CC`.
+      - Entrada `0x80643CFC`, que llama al armado `0x80644B44`.
+      - Cuadro `0x80643DAC`.
+      - Botón elegido `0x80645EE0`, cada cuadro: la escala sube de 1,05 a 1,2, z pasa a −199 y la imagen pasa a la
+        mitad «seleccionada».
+      - Fundidos `0x80646690` y `0x80646718`.
+    - **Tablas:**
+      - `0x80D4D790`: botón → modo.
+      - `0x80D4D7F0`: posiciones 3D. x = ±83 y ±249; y = 190, 65 y −60. Se aplican una sola vez, al armar.
+      - `0x80D4D610`: por modo, escena siguiente, textura y rectángulos normal/seleccionado.
+      - `0x80D4D880`: modo → texto de ayuda. Los textos son cadenas u16 de la rodata (`0x80D4D9A8`), no mensajes.
+    - **Cada botón:**
+      - 5 nodos de `0xF0`, 4 mallas de óvalo y un prisma de 4 caras con la etiqueta, que gira al elegirlo.
+      - Las etiquetas están en el atlas `env_mainmenu.pack 0x2A920`, en celdas de 166 × 64 con la versión
+        seleccionada en v + 256.
+      - El juego trae una etiqueta sin usar, **DISPLAY STYLE** (0,128), con su texto de ayuda n.º 7 («Change the
+        display settings!»).
+    - **Cursor:** genérico de rejilla en `+0x293C`, con cuenta 12 y ancho 4. El índice elegido está en `+0x2964`;
+      `+0x2938` es un equipo al azar, el del dibujo del recuadro de ayuda.
+    - **A:** guarda el modo y pasa al estado `0xF`. El aviso del mando (`0x806446B0`) cambia de escena.
+    - **Todo da por hecho 12 botones:** arrays empaquetados en el objeto y una decena de bucles con `cmpwi 0xc`.
+    - **Botón 13 del recomp** (`hle/mlb/mainmenu_port.cpp`):
+      - Vive en un bloque propio y repite el cuerpo del bucle del armado.
+      - Filas en y = 204, 113 y 22; el botón 13 en (0, −69). Escala 0,8 sobre el nodo de la primera malla, porque
+        la capa visible cuelga de R y no de A.
+      - El destello es 2D: se escala y se recoloca aparte.
+      - La entrada propia y la máscara de los mandos (`0x805EF2D8`–`0x805EF2F8`) actúan mientras corre el cuadro.
+      - `fn_80023E30` recibe esquinas (u0, v0, u1, v1), no ancho y alto.
 - **Pantallas del modo Temporada** (entrar, temporada nueva, menú, MLB Data): en [Modo Temporada › Pantallas y menús](#pantallas-y-menús).
 - **Para los guiones:** los tiempos varían de un arranque a otro (la charla de presentación empezó entre los 84 y los 160 s), así que un guion de tiempos fijos se descuadra; mejor pulsar L repetidamente hasta pasar la charla.
 
@@ -1186,6 +1218,57 @@ Todo lo encontrado sobre el modo Temporada (Season): fecha y año, calendario de
 - **Opciones de la temporada** (SYSTEM › OPTIONS; 8 de diciembre de 2026, consola de depuración, volcados y trazas): escena **`0x12D`** (301), fábrica `0x80BC4A20` (reserva `0x2E60`, ctor `0x80BC4A70`, base `0x80AEC5B4`), vtable `0x80E914DC`: `+0x30` construir `0x80BC4C58`, `+0x38` entrada `0x80BC4CE4` → `0x80BC4E3C`. Pestañas Game Setup / Controller Setup / Season Settings con L/R (`0x80BC57B0`, rehace con `0x80BC5A6C` / `0x80BC59CC`); A → `0x80BC5110` → `0x80BC54A0`. **Valores:** una matriz de u32 en `pantalla + 0x2B98` y la copia de entrada en `+ 0x2CCC`; `0x80BC54A0` compara 3 × 2 × 9 palabras (bloques de 72 y 36 bytes) para encender OK/CANCEL (`0x80AB49C8`). Season Settings son los índices 36–53 (18 lugares para 14 renglones; cambiar RECORDS BROKEN INFO movió el índice 43 de 0 a 1), y cada renglón codifica su valor a su manera (hay 0, 1 y 2 con todos en ON). Los renglones grises (mejoras, draft, traspasos, agentes libres) solo se cambian en la pretemporada. **Decomp:** fábrica, ctor, `+0x30`, `+0x38` y `0x80BC4DA0` están al 100 % (`src/auto/ovl_main/text_00646588.c`); los constructores de las listas (`0x80BC5C6C` `fn_1_650618`, `0x80BC57B0`, `0x80BC5A6C`, `0x80BC69CC`, `0x80BC54A0`) no.
   - **Cómo se arma y cómo cambia un renglón** (8 de diciembre de 2026, decompilado en el repo privado del decomp): `0x80BC5C6C` (`fn_1_650618`) crea **siempre 18 widgets de renglón** (`pantalla + 0x2E08`, `0x80C14C24`/`fn_1_69F5D0`) y los mete en la lista con `fn_1_5455C0(cursor, …, 0x10, 18, 2 columnas)`; los ids de imagen salen de tablas locales del paquete `0x139` (flechas, 15 cuadros por pestaña, piezas de la lista). `0x80BC57B0` (`fn_1_65015C`) llena la pestaña: cuántos renglones muestra cada una sale de `{18, 17, 14}` (`lbl_1_rodata_3FED8`, en ejecución `0x80D2ADA8`), y cada renglón recibe `fn_1_69F8A8(widget, i, valor, pestaña)`. Esa función lee `lbl_1_rodata_42240[pestaña × 18 + i]` (`0x80D2D110`, 12 bytes: índice, **tipo de valor**, **imagen del nombre** en el paquete `0x139`); los lugares libres son `{0, −1, 0}` (Controller 17; Season 14–17). El valor se guarda en `widget + 0xE8` (`fn_1_69FBB0`) y se dibuja con `fn_1_69FBEC`: `lbl_1_data_15F990 + 0x338` tiene, por tipo de valor, una lista `{color, imagen}` por valor (el color es un índice en `+0x408`); la cantidad de valores de un tipo es `lbl_1_data_15FD30[tipo]` (`fn_1_69FBD4`), que también suma las ayudas (`pantalla + 0x2C84`). A sobre un renglón (`0x80BC5110`, `fn_1_64FABC`) pide el valor siguiente al widget (`fn_1_69F940`) y lo guarda; en Season, cambiar el renglón 3 pone en 0 y apaga los 4 y 5, y el 4 hace lo mismo con el 5 (salvo con `pantalla + 0x2DEC`); en Controller, el renglón 1 es el tipo de mando y los nombres de los valores de los demás salen de `lbl_1_data_158288[mando][renglón]` (3 = el valor tal cual). **Para un renglón nuevo en Season** basta, en principio, con: la cantidad de Season en 15, la entrada 14 de `lbl_1_rodata_42240` (tipo de valor e imagen del nombre) y, si los valores son números, un tipo de valor con sus imágenes.
   - **Renglón RETIRE AGE en el recomp** (9 de diciembre de 2026, `hle/mlb/options_row.cpp`, partidas de más de 10 temporadas): cantidad de Season en 15, entrada 14 = {14, tipo 26, nombre propio}. El tipo 26 no existe (`sets[26]` cae sobre la primera palabra de las cantidades, `0x80E98DB0`), así que su cantidad, su valor siguiente y su dibujo son nativos; el dibujo llama al original de `0x80C15240` con `sets[26]` apuntando un momento a una tabla propia `{color, imagen}`, porque después de poner la imagen el original aplica el **color** del valor (`0x8001E624`, la paleta `+0x408[color]`; en el tipo 1 el color 0 es el naranja de OFF y el 1 el verde de ON) y la **posición** (`0x8001A778`). Las imágenes se pintan en la parte libre de los atlas (x ≥ 640; el de nombres está relleno con el color 3, el de valores con 0) con cifras y mayúsculas de la hoja de fuente del texto (C4 512 × 1024, en `0x96EAB300` con MEM2 de **128 MB**: buscarla solo hasta `0x94000000` falla). En el pack cada imagen es un **quad de `0x1C` bytes seguido de su SURF de `0x2C`** (el campo `+4` del SURF es su tamaño); una copia que no lleve el quad entero deja basura en `+0x18` (índice de textura) y el dibujo toma `lista[1]`, que es la lista de paletas contigua: `GXInitTexObj` con ancho 0, alto 256 y formato 2 (la cabecera de la paleta) y el dispositivo se pierde. Los nombres del juego están guardados ~1,5 veces más estrechos de lo que se ven. La lista con cursor llega sola al renglón 15 (columna izquierda, con desplazamiento). A guarda `cur[pestaña][cursor] = widget + 0xE8` (`pantalla + 0x2B98 + pestaña × 0x48 + cursor × 4`).
+  - **La escena OPTIONS por dentro** (15 de diciembre de 2026, para PORT SETTINGS; el detalle completo está en
+    `local/analysis/port-settings/escena-informe.md`):
+    - **Vtable `0x80E914DC`:**
+      - `+0x30` construir `0x80BC4C58`. El título es la píldora `0x40002200` del pack `0x139` (`fn_1_E4F88`). `vfF4`
+        lee los ajustes en `cur[3][18]` (`+0x2B98`), `0x80BC69CC` hace la copia de entrada (`+0x2CCC`) y solo se
+        llama una vez por pantalla.
+      - `+0x38` cuadro `0x80BC4CE4`, que pasa al estado `0x80BC4E3C`.
+      - `+0xB8` OK `0x80BC4D60`: `0x80AECF68(escena, 1, 1)` y luego aplica con `0x80BC6B84`.
+      - `+0xC0` cambiar de escena `0x807A6160`: guarda la siguiente en `+0x1AE4` y su argumento en `+0x1AE8`.
+    - **Botones:** CANCEL `0x80BC55C0` copia `+0x2CCC` sobre `+0x2B98` y rellena la pestaña. B sale sin guardar
+      (`0x80AECF68(escena, 0, 1)`).
+    - **Cursor:** la pestaña es `0x80AB4628(0x80BC7EA4(escena + 0x2E04))` y el renglón `0x80B107C8(*(escena + 0x2DF0))`.
+    - **Relleno** `0x80BC57B0`: la lista va en 2 columnas por filas (renglón par a la izquierda). El dibujo de valores
+      `0x80C15240` tiene un caso propio para pestaña 1, índice 2 (tipo de mando).
+    - **Atlas de nombres:** `0x400959A0`, celdas de 158 × 30.
+    - **PORT SETTINGS del recomp** (`hle/mlb/options_port.cpp`): abre esta misma escena desde el botón 13 del menú
+      principal con un modo propio. Repinta el título y las pestañas, pone renglones y valores propios, y al pulsar
+      OK escribe `Config.toml` en lugar de los ajustes del juego. Fuera de ese modo, OPTIONS no cambia.
+    - **Texturas propias en una imagen del juego** (15 de diciembre de 2026, letras en alta resolución de PORT
+      SETTINGS; informe en `local/analysis/port-settings/letras-hd-informe.md`):
+      - El bucle de quads del dibujo de imágenes (`0x8001EAE0`) toma la textura de la lista del nodo (`+0xE0`, el
+        conjunto `+0x1C` del SURF: {n, lista}) con el índice `+0x18` del quad, y `0x80053464` llama a
+        `GXInitTexObjCI` solo para C4, C8 y C14X2 (tabla de saltos por el formato de la cabecera) y a
+        `GXInitTexObj` para cualquier otro: una cabecera RGB5A3 (5) o RGBA8 (6) se dibuja sin más. Las u y v del
+        quad están en téxeles de esa textura (se dividen por el ancho `+2` y el alto `+0` de la cabecera).
+      - `0x8000C330` (textura) vuelve a traducir el formato con la tabla `0x80129EE0` (códigos `0x8xxxxxxx` del
+        archivo → formato GX) y deja pasar cualquier otro valor; `0x8000BBFC` deja pasar punteros. Una cabecera
+        propia sobrevive a que el juego vuelva a cargar la imagen.
+      - Las etiquetas de las pestañas no se dibujan desde sus SURF: cada pestaña (`fn_1_5B210C`, `0x80B27760`) mete
+        sus 15 imágenes en dos listas de dibujo (`0x8000838C`, objeto de `0x1DC`, vtable `0x80145E80`) con
+        `0x80008DC4`; `0x80009708` las combina **una vez** en un SURF propio (`[lista + 0x1D8] + 0x1C`, con sus
+        arreglos de texturas y paletas de 64 en `+0x1D0` / `+0x1D4`) y vacía la lista (`+0x1CD` pide volver a
+        combinar, pero nadie lo vuelve a llamar en esta pantalla). Las pestañas: `0x80BC7EA4(escena + 0x2E04)`,
+        `+0x284` construidas, cada una `0x80B2783C(pestañas + 0x160, i)`, nodos `+0x10` (fondo, marco y etiqueta
+        elegida) y `+0x14` (etiqueta sin elegir), listas en un vector por bloques (`+0xE0` cuántas, primer bloque
+        `+0xEC`, entradas desde `+0xC`).
+    - **Entrada de cada cuadro y selección de la lista** (15 de diciembre de 2026, pantalla CONTROLS; informe en
+      `local/analysis/port-settings/controles-informe.md`):
+      - El estado 0 del cuadro (`0x80BC4E3C`, `fn_1_64F7E8`, llamado como puntero a miembro desde `+0x2C74`) hace,
+        en este orden: evento del cursor (`vf4C`: 4/2 ayuda de botones, 1 ayuda de renglón, `fn_1_650418`); si el
+        cursor está ocupado (`vf3C`) nada; L `fn_1_79F10(0)` → pestañas `vf48` + relleno, R `fn_1_79FA0(0)` →
+        `vf44` + relleno; START `fn_1_7AB64` → ayuda general `fn_1_577D70`; en la lista (`vf38` ≠ 0) A
+        `0x805EF2F8(0)` → `0x80BC5110` (sonido 0x1003/0x1001) y otro botón `fn_1_79E18` → `fn_1_69FAD8`; en los
+        botones, OK: A → `vfB8`, B (`0x805EF300(0)`) → salir sin guardar `0x80AECF68(escena, 0, 1)`; CANCEL: A →
+        `0x80BC55C0` salvo que esté apagado (`fn_1_54BCEC`). El B dentro de la lista (llevar el cursor a OK) no está
+        aquí: lo hace el propio cursor.
+      - El estado 1 (`fn_1_64FDBC`) es un diálogo sí/no en `+0x2C70` que abre `fn_1_65A224` (subclase
+        `lbl_1_data_1590A0`, 0x2E60 bytes).
+      - Selección de la lista: el cursor (`*(escena + 0x2DF0)`) guarda su renglón en el objeto de `+0x38` (`+0x28`,
+        anterior en `+0x2C`); `0x805F77E8(cursor + 0x38, renglón)` (`fn_1_82194`) lo fija y recalcula el
+        desplazamiento.
   - **Decomp de Temporada para mods** (9 de diciembre de 2026, repo privado del decomp; fn_1_X = `0x80575654 + X`). Al 100 %: la selección de retiros `0x80B97624` (`fn_1_621FD0`), el arranque del día `0x80B5C4D4` (`fn_1_5E6E80`), la configuración de cada partido de Temporada `0x80B6F00C` (`fn_1_5F99B8`) y el A de OPTIONS `0x80BC5110` (`fn_1_64FABC`); el mes del calendario `0x80B9C4C0` (`fn_1_626E6C`) está al 99,1 % (solo reparto de registros) y el armado de OPTIONS `fn_1_650618` al 98,5 % (depende del `.rodata` de las funciones anteriores de la unidad; marco 0x230 contra 0x220).
     - **Retiros:** tabla `0x80E8E7A0` = 2 reglas de 24 bytes {grupo, edad mínima, clave de orden, valor máximo, tirada 1, tirada 2}. Objeto: `+0x38` lista de candidatos (su virtual +8 da la cantidad), `+0x3C` lista de retirados, tres arreglos de 32 contadores por equipo en `+0xDC` (total), `+0x15C` y `+0x1DC`, que llena `0x80B9759C`. Elegibilidad: `0x80B97830` pide `+0x15C[equipo] > 9` y `0x80B97880` pide `+0x1DC[equipo] > 1`. `0x80B97294` = (`0x80B972BC` ≥ 0), y `0x80B972BC` es un margen de plantilla: 500 − (suma de las plantillas + 70…). La edad sale de la virtual +0xC del objeto de jugadores.
     - **Arranque del día:** eventos 4 y 13 crean la tarea `+0x3C` (`0x80B57A20`); el 24, solo con índice de temporada < tope − 1 (`lbl_1_bss_2096C[0]`), la `+0x38` (`0x80B3C430`); el 11 reinicia sistemas y crea la `+0x40` (`0x80B96BB0`, arranca con su virtual +0x20); noticias de los eventos 1–10 y 12 por `0x80B41D84` (tabla `lbl_1_rodata_3D918`), 13–17 por `0x80B41E88` (`lbl_1_rodata_3D944`) y el 12 además por `0x80B427D8`; el 55 son las plantillas de septiembre (`0x80B8CC80`).
@@ -1436,6 +1519,73 @@ Encontrada el 18 de octubre de 2026 para la vista previa de estadios (`runtime/s
   - callback de muestreo `0x801056A4`
   - `WPADiInitSub` `0x80108ABC`, `WPADInit` `0x80108CCC`
 - **Bits:** Wii Remote A = `0x800`; Nunchuk C = `0x4000`, Z = `0x2000`; GC A = `0x100`, A+Start = `0x1100`.
+
+### Iconos de las ayudas de botones (15 de diciembre de 2026)
+
+Investigación en `local/analysis/button-prompts/informe.md`; implementación en `hle/mlb/button_icons.cpp` (opción
+`[ui] button_icons`).
+
+- **Un solo elector:** `0x805D4DE0` (`fn_1_5F78C`, `r3` botón lógico 0..22, `r4` tipo de mando, `r5` alt) devuelve
+  `fn_8001D980(0x1F, id)` en salto final. Sus tres llamadores (`0x805D4D90` con 45 llamadas, `0x805D4D00` con 26,
+  `0x805D4BF4`) lo llaman con `InvokeDirectCpu`, así que un nativo registrado en esa dirección cubre todas las barras de
+  ayuda y glifos que pasan por la tabla (menús, Temporada, MLB Life, Arrange, partido).
+- **Canal y tipo:** el llamador saca el canal con `fn_1_7D7E4` (`0x805F2E38`) sobre el u16 `common + 6`
+  (`common = *(0x8104E1D8)`) y el tipo es el byte `common + 0x2B8 + canal`. Un mando del PC es para el juego un mando
+  de GameCube (tipo 3); el byte no se toca (tiene 210 lecturas y cambia controles).
+- **Tabla** `0x80D3F648`, 4 × 23 u32 (columna del tipo 3 primero, luego 2, 1 y 0). Columna del tipo 3: 0 A, 1 B,
+  2 Y, 3 X, 4–7 L R L R, 8/9 Y2/X2 (Y y X más anchos), 10/11 L R, 12 Z, 13 START/PAUSE, 14 cruz, 15 cruz ←→,
+  16 cruz ↑↓, 17 stick, 18 C, 19 Z, 20 L, 21 R, 22 START/PAUSE.
+- **El atlas de PS2 sigue en el disco:** `env_common.pack` `0xA2EE0` (128 × 128 C8) con sus 26 SURF
+  `0x400A271C`–`0x400A2E24` (L L1 L2 R R1 R2 △ ○ □ ✕ SELECT START L3 R3, cruces, stick, «R1», «+»); devolver
+  `fn_8001D980(0x1F, id_PS2)` dibuja el icono de PS2 sin cambiar nada más.
+- **SURF propios:** `fn_8001D980` resuelve el id con `0x8000BBFC`, que deja pasar un puntero (solo traduce ids
+  `0x4…`/`0x6…`), y vuelve a resolver los campos `+0x08`, `+0x18`, `+0x1C` y cada textura (los punteros pasan), así
+  que acepta la dirección de un SURF nuestro en lugar del id. Cuadro del SURF (`+0x18`): `+4` x0, `+6` y0, `+8` x1,
+  `+0xA` y1 en unidades de pantalla (0, 0, ancho, 25), `+0xC`..`+0x12` u0 v0 u1 v1 en téxeles de la textura, `+0x18`
+  índice de textura del juego `+0x1C`. Las celdas del atlas PS2 miden 20 × 25 (botones redondos), 28 × 25
+  (hombros y gatillos), 36/33 × 25 (SELECT/START con su palabra), 19 × 25 (sticks), 22 × 25 («R1») y 11 × 25 («+»);
+  la de GC START/PAUSE mide 72.
+- **Comprobado en el PC** (capturas en `local/analysis/button-prompts/implementacion.md`): con el nativo, la barra del
+  menú principal, MY DATA y PORT SETTINGS muestran ✕ ○ cruz START △ (PS2 del disco) o A B cruz MENU Y (SURF propios
+  RGB5A3 en MEM2); los iconos L/R de las pestañas de la escena OPTIONS (`0x12D`) también salen de este elector (pasan
+  a L2/R2 o LT/RT). Con Wii, la misma barra vuelve a los iconos de GameCube en cuanto la pantalla se rehace. El
+  rótulo de la barra se coloca tras el ancho del icono: START (33) en lugar de START/PAUSE (72) acerca «HELP».
+- **Fuera del elector** (siguen con el arte del juego): los dibujos de mandos del menú principal (`env_mainmenu`
+  `0x12140`), Controller Setup (`env_controller`), las tablas propias de Success (`ScsButton.pack`), los glifos Ⓐ Ⓑ de
+  las fuentes en textos corridos y los avisos de pantallas concretas (`env_game_remopawa`, `W_defense_shift_gc`).
+
+### Bases por posición y dibujos de mando (15 de diciembre de 2026)
+
+- **Botones frontales y bases.** En el partido el juego lee los botones de GameCube por su sitio: X (derecha) tira a
+  primera, B (izquierda) a tercera, Y (arriba) a segunda. Los mandos modernos de aurora llevan B en el botón este y X
+  en el oeste (Círculo = B, Cuadrado = X), así que con un mando de PlayStation primera y tercera salían cambiadas.
+  El runtime cambia B y X en `PADRead` solo en la escena del partido (gestor de escenas `[0x81033268]`, vtable
+  `0x80D4EB88`, escena actual en `+0x408` = 409) y solo con la asignación de B y X por defecto; en los menús Círculo
+  sigue siendo B (volver). Las pantallas de cambios (DEFENSIVE, etc.) son otra escena: usan la disposición de menús.
+- **Panel FIELDING SHIFT.** `fn_1_96F60` (`0x8060C5B4`) arma el panel de ayuda del cambio defensivo al cargar el
+  partido: canal del que defiende = `(sides[3] ^ sides[2]) ^ 1`, con `sides = *0x8103D118` (`lbl_1_bss_12058`), y
+  según `fn_1_7EE24(canal)` carga en el nodo `+0xF0` con `fn_8001DFB8(nodo, 0x78, SURF)` uno de tres dibujos enteros
+  de `env_game.pack` (tabla `lbl_1_data_9CD0 + 0x20`): tipo 3 `0x4006B4A4` (GameCube: Y X B A y una píldora Z), tipo 2
+  `0x4006B438` (Classic), otro `0x4006B3CC` (Wii Remote). Los tres son 256 × 299 en una textura C8 256 × 512. El de
+  Classic tiene los cuatro botones en rombo con el par de jardines arriba y a la derecha y el de cuadro a la izquierda
+  y abajo, igual que Y, X / B, A del de GameCube; su botón «−» está donde el de GameCube tiene Z.
+- **Paneles de mando de `env_controller.pack` (`0x12D`).** `fn_1_2B3758` (`0x80828DAC`) arma un panel de mando (objeto
+  de `0x1250` bytes: `+0xDC` jugador, `+0xEC` tipo de mando, `+0x1E4` su juego de sprites); lo usan el aviso «mando
+  detectado» y la pantalla CONTROLLER del menú de pausa. Para el tipo 3 añade el SURF `0x40000C6C` (mando de
+  GameCube, 126 × 105, textura `0x1960`); tipo 2 `0x400E7DB4` (Classic); si no, seis piezas del Wii Remote. Lo añade
+  con `fn_80008DC4(juego, 0x12D, SURF)`, que lo resuelve con `fn_8001D980`, y `fn_80009708` arma el dibujo en ese
+  momento: cambiar el SURF solo mientras corre la función basta (comprobado). El DualShock 2 del PS2 sigue en la textura
+  `0x21BC0` del mismo pack, téxeles 0..132 × 0..99, con la paleta del SURF `0x4005405C`. El aviso se crea en tres
+  copias por jugador (`fn_1_2B22FC`) que `fn_1_2B3204` muestra según `fn_8003E434` (extensión del Wii Remote: 1, 2,
+  3) y `fn_8003E4D8` (mando de GameCube conectado).
+- **Píldora Z de la ficha de jugador** (`env_ability_block.pack`, `0x134`): cinco piezas por variante (`p1/p2/p3/y1/
+  y2/y3_select_CG_Z_button_01/02/03/02000/04`, p. ej. `0x40001580`…`0x400016A0`, textura `0x17E0`, la Z en `67..93 ×
+  93..112`), referidas por el diseño del propio pack (lista en `0x16D0`), no por código. La pantalla CONTROLLER tiene
+  otra (SURF `etc_mini_R`/Z de `env_controller`).
+- **Estructuras** (comprobado en memoria): un SURF lleva en `+0x1C` `{n, →lista de texturas}` y en `+0x20` `{m, →lista
+  de paletas}`, contiguos; la cabecera de paleta es `{u16 colores, …, +8 →datos RGB5A3}`; la de textura `{u16 alto,
+  u16 ancho, u32 formato, +8 →téxeles}`; el cuadro del SURF tiene el tamaño en unidades en `+0x08/+0x0A` y el uv en
+  téxeles en `+0x0C..+0x12`.
 
 Fuentes: `wiicompiled-mlb-pad-stick-range.patch`, `config/wiicompiled/rl8e54-data.csv`, `docs/wiicompiled-feasibility.md`.
 
@@ -1815,3 +1965,40 @@ Medido con el benchmark de partido (Yankees–Colorado, CPU contra CPU, escala 1
 - **Coste por llamada en x86 (traducción → nativa):** `__ieee754_sqrt` 268 → 93 ciclos; `__fill_mem` 1.883 → 562 (tamaños variados); reverb 134.000 → 94.000 (casos mezclados, incluidos los que la nativa devuelve a la traducción). `MIXUpdateSettings`: 6.100 → 7.500, **la nativa es más lenta en x86** (el salto de voces ociosas ayuda en ARM, no aquí), por eso no se portó.
 - **Aritmética de la traducción de escritorio:** las operaciones paired-single (`ps_mul`, `ps_sum0`, `ps_muls0`) son SSE empaquetado con FTZ, sin el vaciado previo al redondeo de FPSCR[NI]; las escalares (`fmuls`, `fadds`…) sí lo aplican (`PpcForceSingleValueInline`). Las dos solo pueden diferir en un resultado ±FLT_MIN que viene de un valor exacto subnormal con NI activo. `ps_madd` es un FMA simple con un solo redondeo.
 - **Traducción con write-back sucio (fase 87 de Switch en PC):** de 48.223 funciones cambian 30.288 y lo único que cambia es la eliminación de 1.321.171 líneas de write-back de registros. 48.150 funciones quedan idénticas byte a byte a la traducción del build de Switch; las 73 restantes son llamadoras de nativas que solo existen en Switch.
+
+## 23. Pickoffs de la CPU (2026-12-17)
+
+Análisis estático del ensamblador del REL (`ovl_main.rel`, texto en `0x80575654`, rodata en `0x80CEAED0`); sin pruebas en el juego. `big = *(0x81050A68)`, `common` = el bloque `lbl_1_bss_12058`.
+
+- **Dónde decide:** `0x80CA397C` (lo llaman `0x80CA3B1C` y `0x80CA86EC`) prepara cada lanzamiento de la CPU: los fotogramas de espera antes de lanzar en `big+0x37858` (`random(n)` con `0x80658238` más una base; con corredores y nivel ≥ 2, 25 + `random(0x9C)`) y la base a la que tira en `big+0x378B6` (0 ninguna, 1–3). `0x80CA3C1C` convierte ese número en botones (tabla `0x80D323C8`) y los añade a la entrada del pitcher (`big+0x377F8`/`0x377FC`). En el estado 0x0A del turno (`0x80CAE354`) esos botones con `big+0x37733` llevan al tiro (`0x80CB25D8` → estado 0x18, `0x80CB2628` → 0x19) y suman 1 a `big+0x375CF` (pickoffs en este turno al bate) y al contador del corredor (`+0x37BB6` / `BDE` / `C06` para 1.ª, 2.ª y 3.ª). `0x80CB0C04` y `0x80961908` ponen `0x375CF` a 0.
+- **La decisión, `0x80CA3DB4`** (devuelve la base; tabla de constantes en `0x80D323A0`): (1) con la probabilidad de `0x80D323E0`[`common+0x6CF`] = {0,95, 0,8, 0,5, 0,2, 0} no tira (probablemente el nivel de la CPU; en el más alto nunca se salta este paso); (2) mira un permiso por equipo en `[lbl_1_bss_23118] + 0x2B8`; (3) con una ventaja de más de 4 carreras (`0x80CBDEA4`, diferencia de `+0x803` de los dos equipos) puede no tirar (`0x8080B3A0(diferencia + 90)`); (4) según los corredores (`0x80CA34C0`, casos 1–6), outs (`common+0x1C`) y cuenta (`+0x1A` / `+0x1B`) elige una base y una fuerza `n`: a 3.ª n = 10 (juego cerrado, menos de 2 outs, con `big+0x3768C` < 70); a 2.ª n = 5 si la suma de cuatro habilidades del corredor pasa de 13; a 1.ª n = 2 × (esa suma + una tabla por cuenta en `0x80D323F4` / `0x80D32400`).
+- **La probabilidad, `0x80CA3CC0(n)`:** p = n × 0,84^k %, con k = `big+0x375CF`, nunca menos del 1 % (`0x807D567C(p)` es «verdadero con probabilidad p»). **No hay tope:** con un corredor rápido n puede pasar de 100, así que los primeros tiros son seguros y luego bajan despacio (×0,84 cada uno). Eso explica las rachas de 10 tiros seguidos a 1.ª en el nivel alto. La regla de MLB de 2023 (dos desenganches por turno) cabría en un nativo de `0x80CA3DB4` que devuelva 0 cuando `big+0x375CF` ≥ 2.
+
+## 24. Modelo del jugador: cabeza, piezas y esqueleto (2026-12-18)
+
+Decompilado al 100 % en el decomp (helpers `codex-gpt-6.3-astra-high`); código en la base del decomp (`local/decomp`), sin pruebas en el juego.
+
+- **La cabeza, `0x806DEB34`** (objeto del jugador en `r3`): pone la cara en la ranura `+0x1B0` y el pelo o la gorra en `+0x1C0`, cada una con (pack, desplazamiento dentro del pack) por `0x806F0620` y `0x806EB734`. La cara sale de una tabla por número de cara (`+0x1BBC`, `0x806C347C`): {pack, 8 desplazamientos de expresión, pieza de pelo por defecto}; la expresión es `+0x1BB4` (0–13): 0–6 y 13 son modelos de la propia cara; 7–12 usan para las caras normales piezas comunes de `PWM_mdl_main_Common` (`0x6A1`, desplazamientos `0x40007880` … `0x4000ABC0`). El pelo (`+0x1BB8`, −1 = el de la cara) sale de su propia tabla (desplazamiento `0x806C3498`, pack `0x806C3490`), o de otra para Arrange (`+0x1BD4`, `0x806EB3AC` / `0x806EB3A4`). Los especiales de Success (`+0x1BCC` ≤ 14) toman la cabeza de `PWM_success` (`0xC19`) desde su descriptor (`+0x84`, o variantes en `+0x8C`/`+0x90`); las caras 225–244 no llevan pieza de pelo. **Una cara nueva** sería un pack con la cabeza y sus expresiones y una entrada más en la tabla (el campo de cara tiene 8 bits: 226 caras usadas).
+- **Las piezas del cuerpo y del equipo, `0x806EBADC`:** carga una lista fija (posición en el objeto y desplazamiento en el pack escritos en el código) desde `Up` (`0x681`), `Middle` (`0x685`), `Long` (`0x684`), `Extra` (`0xBF8`), `PWM_mylife` (`0xF7B`) y `PWM_success` (`0xC19`, 16 de ellas desde una tabla). `0x806EC6D4` fija la variante de cada una (unas 100 llamadas sobre `+0x280`). Piezas de equipo nuevas exigirían ampliar esa lista con un nativo, no solo una tabla.
+- **El esqueleto:** huesos de `0xE0` bytes en el objeto del modelo (`[+8]`), con la rotación (cuaternión) en `+0x90` y la posición en `+0xD0`. `0x806ED2DC` gira dos cadenas de 5 huesos (desde `+0x620` y `+0xA80`) hacia una dirección (cinemática inversa: ángulo entre los vectores antes y después y giro alrededor de su producto vectorial), y `0x806EE574` gira dos pares de huesos (`+0xE0`/`+0x1C0` y `+0x2A0`/`+0x380`) sobre el eje vertical según un valor de giro. Las piezas se cuelgan de esos huesos: un modelo nuevo tiene que respetar la jerarquía.
+- **La pantalla de apariencia** (2026-12-18, decompilada al 100 %): un solo editor para Success (constructor llamado desde `0x80730C04`), MLB Life (`0x809B3960`) y un tercer modo (`0x80A710E8`, sin identificar). Constructor `0x80584E20` (vtable `0x80D3AF30`), preparación `0x80584FCC`, actualización `0x805863A8` (páginas en `m->page`, fila en `m->row`). Diez filas sobre el registro del jugador: 0 la cara (`+0xE0`, lista de 208 en una rejilla de 6 columnas; la fila 3 elige la fila de la rejilla), 1 y 2 listas de 22 y 29, 4 y 5 listas de 14 y 4, 6–9 los bytes `+0x57` (tope 12), `+0x58` (tope 6; otra lista según el tipo de jugador), `+0x59` y `+0x5A` (tope 10). Con cada cambio actualiza la vista previa (`0x806DC920` y vecinas, sobre el modelo). Al guardar, `0x8082B818` empaqueta el registro: la cara en un campo de 12 bits de la palabra `+0x54` (`0x8082C720`) y el resto en campos de 1–4 bits (`0x8082C7E4` … `0x8082C870`). Ampliar opciones choca con esos anchos; la cara admite hasta 4096 valores. Los nombres de cada fila (sus textos) siguen sin leer.
+
+### Modelo y dibujo de la cabeza (2026-12-18)
+
+Comprobado en el código, las tablas reubicadas y los packs de RL8E54. `C` es el personaje, `S = [C+0x40]` el conjunto compartido y `H = C+0x550` el objeto que dibuja la cabeza. Índices en decimal.
+
+- **Corrección al primer párrafo.** Las expresiones de `C+0x1B0` son texturas (`0x806F0620` → `0x8000C330`). La ranura del «pelo» de `C+0x1C0` es de paleta (`0x806EB734` → `0x8000C3E0`). Los punteros resueltos están en `+0x1BC` y `+0x1CC`. Las paletas de Common que elige `0x806C3498` en `0x80D5CD38` / `0x80D5CD78` tienen 256 colores RGB5A3 cada una. `0x806DEB34` vacía ambas ranuras para las caras 225–244 en la ruta normal. Cambiar el color no añade geometría.
+- **Modelo por personaje.** `0x806DC638` → `0x806D86AC` deja `[C+0x48] = S+0x280`. `0x806DA6D8` prepara H con `0x806E2DE8` y elige el 6 directamente en `0x806DABEC`. `0x806D8800(C, i)` sale si el índice no cambia, guarda el nuevo en `C+0x50` y oculta H con −1. Para un índice válido, `0x806E34E4` devuelve `S+0x2FC+0x14×i`. Cada entrada de modelo (`0x806E1C9C`) tiene pack, id, PJ7M resuelto e índice de estado de dibujo en `+4/+8/+0xC/+0x10`. `0x800156C4` guarda el puntero al PJ7M en **`H+0xF0 = C+0x640`**. Los datos del modelo siguen compartidos.
+- **Gorra o casco.** `0x806DC6AC` fija el nivel de detalle en `+0x1B70`, `0x806DC6BC` el rol en `+0x1B74`. Ambos activan el byte `+0x1BC4`. `0x806DCFB4` llama a `0x806DD140` para los personajes normales (tabla por rol `0x80D5F230`). En orden Up / Middle / Long / Long2, los roles 0, 1 y 4 eligen **casco 0/5/10/10**, los roles 2, 5, 7, 8, 11 y 12 **gorra 1/6/11/15** (15 es la cabeza genérica `pM_L2_head`). Los roles 3 y 6 pasan por `0x806DE6B4` según el tipo de receptor en `+0x1B84`. Los roles 9 y 10 usan la cabeza del camarógrafo 2 o la 15 en Long2.
+  - **Partido.** `0x80895194` → `0x8089513C` (tabla `0x80E5E830`) convierte la posición 9, el bateador, en el rol 1. En `0x80895294`, virtual `+0x58` de `0x80E5E670` → `0x8088F324` → virtual `+0x64` → `0x8088F370` → `0x806DC6BC`, y después `0x8088F324` llama a `0x806DD140`.
+  - **Vista previa.** `0x8067B8B8` elige el personaje en `+0x25A0` o `+0x4830` de la vista y llama a `0x806E4470` con rol 1 o 2. El puntero activo de `+0x6AC0` queda en `+0x14190` de la pantalla de apariencia. `0x806DC920` actualiza la selección de color y marca `+0x1BC5` para refrescarla.
+  - **Otras ramas de `0x806DCFB4`.** Con `[C+0x248]` distinto de cero, `0x806E05A8` puede ocultar H o elegir la máscara Mii 25. Para los especiales de Success, `0x806DF138` toma los índices 16/17/18 (helmet01/cap/helmet02) del descriptor `+0x70/74/78` y elige una cabeza aparte en `C+0x670` por `0x806D88B8`. En la rama restante, con `[C+0x1BD0] != −1`, `0x806E0168` toma la primera palabra del descriptor de MLB Life (`0x806EB390`).
+- **Matriz.** `0x806DCFB4` → `0x806DAED4` → `0x806DAF80`. En `0x806DB0E8/F4` se multiplica la matriz del cuerpo por la del hueso 17 (`[C+0x250]+0x330`, paso `0x30`) y por la corrección de `0x81033D28` que prepara `0x806DB9EC`. Con el byte `C+0x345` activo, H recibe además la transformación de `C+0x348`. `0x80014B38` escribe el resultado en `H+0x90`. El dibujo usa `H+0xC0` tras recorrer la escena (`0x80014F30` prepara la matriz, `0x80015D60` → `0x800155CC` → `0x80046030`).
+- **Dibujo.** H cuelga de `S+0x100`. Su vtable `0x80D5F708` da `0x80014E38` para el recorrido. Tras encolarlo (`0x80022840`), `0x80023188` → virtual `+0x1C` → `0x80012F3C` → ruta normal `+0x30` → **`0x80015C10`**. El callback de `H+0x104` tiene tipo 1 en `H+0x114` y apunta a `C+0x44` en `H+0x11C`. `0x80016654` → `0x806CE608` coloca la textura y la paleta de la cara en el índice de `0x806E4088` (casco Middle 1, gorra Middle 2, demás gorras y cascos normales 0) antes de `0x806CC9DC`.
+- **Contorno y reflejos.** `0x80060B68` → `0x800614A8` → `0x80061150` dibuja las mallas, incluidas las negras del contorno (materiales desde cero, Up gorra 1/4, casco 3/4, Middle gorra 2/3, casco 0/1). Long y Long2 las omiten. `0x806DB730` elige el manejador de dos pasadas de `0x8000C8E0` para los índices 0, 3, 4 y 16. Su segunda pasada (`0x8000C968` → `0x8000CD0C`) dibuja los reflejos. El manejador por defecto de `0x80060ABC` tiene una pasada.
+- **Sombra.** `0x806DA22C` usa una sombra redonda o los proyectores del cuerpo y las manos o guantes (`0x8000F400`). La segunda submalla de la sombra del cuerpo de Common (`0x400004E8`) usa el hueso 17. H no tiene proyector propio. Queda sin probar en el juego el dibujo de otro PJ7M con la matriz y la paleta de la cabeza.
+
+### Pieza rígida después de la cabeza (2026-12-18)
+
+- En `0x806EBADC`, el protector derecho se carga en `S+0x888` (Up, pack `0x681`, id `0x400806D0`), `S+0x89C` (Middle, `0x685`, `0x4002F010`) y `S+0x8B0` (Long, `0x684`, `0x40023850`) si está disponible el pack. La variante Up tiene dos mallas, una textura C8 y una paleta de 256 colores. El bit `0x40` del byte `H+0x24` habilita el recorrido en `0x80014E38`. El bit `0x80` lleva a la ruta alternativa en `0x80012F3C`.
+- El inicializador `0x80015A98` obtiene el manejador de una pasada de `0x80060ABC` (puntero en `r13−0x70AC`, vtable `0x80168A08`) y el contexto de materiales de `0x8005EFE4` (`r13−0x70D8`, vtable `0x80168960`). `0x8005F0BC` usa las tablas de textura y paleta de la raíz del modelo en `+8/+0xC`. `0x8005F110` suelta la raíz temporal del contexto. Para un PJ7M independiente también hay que convertir los códigos del archivo a los formatos de ejecución, como hace `0x8000BE08`.

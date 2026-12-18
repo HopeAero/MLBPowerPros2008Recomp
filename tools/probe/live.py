@@ -1,7 +1,8 @@
 """Drive the game live through the season probe (WIICOMPILED_PAD_LIVE), for short research runs.
   live.py run [KEY=VAL ...]      start the game (mods from MODSLIST / MODS); returns when the game exits
   live.py do STEP ...            A B X Y Z L R START up down left right cup cdown cleft cright (xN repeats: A*3),
-                                 hold:NAME:MS, poke:ADDR:HEX, peek:ADDR:N (prints the bytes), wait:SECONDS,
+                                 hold:NAME[+NAME...]:MS (mright mleft mup mdown: the main stick; half: sticks
+                                 half way), poke:ADDR:HEX, peek:ADDR:N (prints the bytes), wait:SECONDS,
                                  until:REGEX[:SECONDS] (a game.log line after the latest mark), mark,
                                  untilpeek:ADDR:N:HEX[:SECONDS] (pressing nothing, until those bytes read HEX),
                                  spam:NAME:REGEX[:SECONDS] (press NAME every second until a game.log line matches),
@@ -14,7 +15,8 @@ DIR = r"D:\MLBPowerPros2008Recomp\local\tmp\season"
 BUILD = r"D:\MLBPowerPros2008Recomp\local\wiicompiled-mlb\build"
 CMD = os.path.join(DIR, "cmd.txt")
 KEYS = dict(A=0x100, B=0x200, X=0x400, Y=0x800, START=0x1000, Z=0x10, R=0x20, L=0x40,
-            up=0x8, down=0x4, right=0x2, left=0x1, cright=0x10000, cleft=0x20000, cup=0x40000, cdown=0x80000)
+            up=0x8, down=0x4, right=0x2, left=0x1, cright=0x10000, cleft=0x20000, cup=0x40000, cdown=0x80000,
+            mright=0x100000, mleft=0x200000, mup=0x400000, mdown=0x800000, half=0x1000000)
 os.makedirs(DIR, exist_ok=True)
 
 
@@ -218,7 +220,7 @@ def do(steps):
             print("poked", addr, data)
         elif step.startswith("hold:"):
             _, name, ms = step.split(":")
-            send(f"pad {KEYS[name]:x} {ms}")
+            send(f"pad {sum(KEYS[n] for n in name.split('+')):x} {ms}")
             time.sleep(int(ms) / 1000 + 0.3)
         else:
             name, _, n = step.partition("*")

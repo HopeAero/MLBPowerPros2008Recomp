@@ -7,9 +7,9 @@ Generado por `tools/native_catalog.py` (no editar a mano). Cada fila es una func
 - **Juego:** cambios de comportamiento y mejoras (temporadas largas, draft, Arrange, opciones...); en un port desde el decomp serían parches sobre el C.
 - **Decomp:** porcentaje del informe de objdiff (puede ir atrasado respecto de las fuentes).
 
-Total: 566 funciones nativas y 85 constantes cambiadas al traducir.
+Total: 581 funciones nativas y 85 constantes cambiadas al traducir.
 
-## Juego: cambios y mejoras (284)
+## Juego: cambios y mejoras (299)
 
 ### `hle/mlb/action_replay/ar_805ED0F0.cpp` (1)
 
@@ -248,6 +248,16 @@ Imported uniforms for Arrange teams ([arrange] custom_uniforms): a team that cho
 | `0x806CD258` | `fn_1_157C04` |  | `MLB_ArrangeUniformNumber_806CD258` | 850 | 0x806CD258(compose): draws the shirt number on the body being composed, from fixed tables in MEM1: back number rects 0x810337A8 (6 x 16 bytes: 3 digits, 2 digits, 1 digit) and chest rects 0x810334A8 (6 tables x 8 positions x 16 bytes), each {x0, y0, x1, y1} as floats in body-atlas pixels (docs: «El número del uniforme»). For a character wearing an imported uniform with a number layout, those rects are moved (and the back ones scaled about the block's centre, 96, 104) just for this call and put back right after; every other character draws the game's own numbers. |
 | `0x806DEFAC` | `fn_1_169958` |  | `MLB_ArrangeUniformFillSlots_806DEFAC` | 810 | 0x806DEFAC(char): the game fills the character's texture / palette slots from its uniform descriptor (char+0x1BC0). After it, overwrite body / cap / helmet / chest if the descriptor's manager idx has a chosen imported uniform. Hooked here, not at 0x806DC9E8(char, desc): that one only stores the descriptor and, while the character is not ready (+0x1BD5 == 0), marks it pending (+0x1BC6 = 1); the slots are filled later, by this function, from another path (0x806BF728, 0x806BFA18, 0x806DCFB4), which overwrote anything written right after 0x806DC9E8 (seen in game: Original Team showed the game uniform after OK although the apply had run). |
 
+### `hle/mlb/button_icons.cpp` (3)
+
+the game's button prompts with the player's controller ([ui] button_icons; include/button_icons.h has the decisions and the RE). One native on the icon chooser 0x805D4DE0 (button, controller type, alt), which all the game's prompts go through (0x805D4D90 with 45 callers, 0x805D4D00 with 26, 0x805D4BF4): for a GameCube pad (type 3, what a PC controller is to the game) and PlayStation or Xbox icons, it returns fn_8001D980(0x1F, icon) itself instead of the game's table entry: - PlayStation: the PS2 icon SURFs still in env_common.pack (pack 0x1F, loaded with the game; read from the player's disc, ...
+
+| Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
+|---|---|---|---|---|---|
+| `0x805D4DE0` | `fn_1_5F78C` |  | `MLB_ButtonIcon_805D4DE0` | 635 | 0x805D4DE0 (fn_1_5F78C): r3 logical button 0..22, r4 the channel's controller type (3 GameCube, 2 Classic, 1 Wii Remote + Nunchuk, 0 Wii Remote alone), r5 alt; returns fn_8001D980(0x1F, SURF). |
+| `0x8060C5B4` | `fn_1_96F60` |  | `MLB_FieldingShift_8060C5B4` | 671 | 0x8060C5B4 (fn_1_96F60): builds the FIELDING SHIFT help of a match (r3). Only this panel uses the GameCube panel's SURF: it stays on our picture until the next build. |
+| `0x80828DAC` | `fn_1_2B3758` |  | `MLB_ControllerNotice_80828DAC` | 658 | 0x80828DAC (fn_1_2B3758): builds a controller panel (r3): the "controller detected" notice and the pause menu's CONTROLLER screen (both show the picture). Its sprite set takes the picture while it is built (checked: restored right after, the CONTROLLER screen still shows ours), so the SURF is the game's again afterwards. |
+
 ### `hle/mlb/callnames_natives.cpp` (15)
 
 Phrase id -> bank / local index with the ranges of the callname banks grown (callnames.h). With no callname mod the answers are the original's for every id (callnames_tests.cpp checks all of them).
@@ -295,7 +305,7 @@ MLB Power Pros 2008 (RL8E54) game-specific native: the heap setup at 0x8005AF78.
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x8005AF78` | `fn_8005AF78` |  | `MLB_SetupHeaps_8005AF78` | 90 |  |
+| `0x8005AF78` | `fn_8005AF78` |  | `MLB_SetupHeaps_8005AF78` | 102 |  |
 
 ### `hle/mlb/gfx_options.cpp` (5)
 
@@ -303,11 +313,11 @@ optional lighter graphics (launcher VIDEO tab, Config.toml [video] shadows, crow
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x8000DC70` | `fn_8000DC70` | 100.0 | `MLB_EnvMapPassCount_8000DC70` | 203 |  |
-| `0x80054BEC` | `fn_80054BEC` | 100.0 | `MLB_CameraSetFov_80054BEC` | 194 |  |
-| `0x806DA22C` | `fn_1_164BD8` |  | `MLB_CharShadowMode_806DA22C` | 156 |  |
-| `0x806E4DBC` | `fn_1_16F768` |  | `MLB_BatSetVisible_806E4DBC` | 172 |  |
-| `0x80C60A94` | `fn_1_6EB440` |  | `MLB_StadiumVisibility_80C60A94` | 183 |  |
+| `0x8000DC70` | `fn_8000DC70` | 100.0 | `MLB_EnvMapPassCount_8000DC70` | 219 |  |
+| `0x80054BEC` | `fn_80054BEC` | 100.0 | `MLB_CameraSetFov_80054BEC` | 210 |  |
+| `0x806DA22C` | `fn_1_164BD8` |  | `MLB_CharShadowMode_806DA22C` | 171 |  |
+| `0x806E4DBC` | `fn_1_16F768` |  | `MLB_BatSetVisible_806E4DBC` | 187 |  |
+| `0x80C60A94` | `fn_1_6EB440` |  | `MLB_StadiumVisibility_80C60A94` | 198 |  |
 
 ### `hle/mlb/life_calendar.cpp` (1)
 
@@ -316,6 +326,23 @@ MLB Life's calendar skips on any day slot. Research: local/analysis/life-calenda
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
 | `0x809BAFA4` | `fn_1_445950` | 100.0 | `MLB_LifeCalendarSlot_809BAFA4` | 14 |  |
+
+### `hle/mlb/mainmenu_port.cpp` (10)
+
+PORT SETTINGS, a 13th button on the main menu (scene 5): A on it opens the game's OPTIONS screen (scene 0x12D) as PORT SETTINGS (options_port.h), the way the menu's B leaves for scene 0x1A1: scene->vfC0(scene, 0), state 7. OPTIONS goes back (0x1A1) to the menu, whose cursor returns to the button. Research: local/analysis/mainmenu-button/informe.md and local/analysis/port-settings/escena-informe.md. In short: - The screen (class vtable 0x80D4D8CC) builds its 12 buttons in 0x80644B44: five 0xF0 nodes per button (R +0x31D0, A +0x3D10, B +0x4850, C +0x5390, D +0x5ED0, + i * 0xF0) and four layer me...
+
+| Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
+|---|---|---|---|---|---|
+| `0x805EF2D8` | `fn_1_79C84` | 100.0 | `MLB_PressedUp_805EF2D8` | 794 | The pad's direction queries (0x805EEE30 with 0 up, 1 down, 2 right, 3 left), as the originals; masked while the menu's frame runs with our button chosen. A and B live in two_way.cpp. |
+| `0x805EF2E0` | `fn_1_79C8C` | 100.0 | `MLB_PressedDown_805EF2E0` | 804 |  |
+| `0x805EF2E8` | `fn_1_79C94` | 100.0 | `MLB_PressedRight_805EF2E8` | 814 |  |
+| `0x805EF2F0` | `fn_1_79C9C` | 100.0 | `MLB_PressedLeft_805EF2F0` | 824 |  |
+| `0x806437BC` | `fn_1_CE168` |  | `MLB_MainMenuDestroy_806437BC` | 782 | 0x806437BC (screen, free): the destructor. Ours goes first, while the screen's nodes are alive: the sparkle back on a button of the game's (it deletes it), then our meshes, nodes and block. |
+| `0x80643DAC` | `fn_1_CE758` |  | `MLB_MainMenuFrame_80643DAC` | 725 | 0x80643DAC (screen): the menu's frame (cursor, A, B, label turns, selected look, pulse). |
+| `0x80644B44` | `fn_1_CF4F0` |  | `MLB_MainMenuBuild_80644B44` | 705 | 0x80644B44 (screen): builds the buttons, help box and sparkle. Rows moved first; then the buttons made smaller, the label painted, and our button. |
+| `0x80645EE0` | `fn_1_D088C` |  | `MLB_MainMenuSelected_80645EE0` | 742 | 0x80645EE0 (screen): the selected look of every button, each frame. With our button chosen the cursor's index is 12, and the glow check reads and may set byte +0x2BA0 + 12, the first byte of float +0x2BAC: kept. |
+| `0x80646690` | `fn_1_D103C` | 100.0 | `MLB_MainMenuFadeIn_80646690` | 753 | 0x80646690 (screen): fade in, alpha +0x2BDC on every button's R. |
+| `0x80646718` | `fn_1_D10C4` | 100.0 | `MLB_MainMenuFadeOut_80646718` | 766 | 0x80646718 (screen): fade out; at the end each R is hidden. |
 
 ### `hle/mlb/minor_league_ui.cpp` (14)
 
@@ -379,27 +406,29 @@ MLB Power Pros 2008 (RL8E54) game-specific natives: stadiums added by mods (mods
 | `0x80C7AF48` | `fn_1_7058F4` | 100.0 | `MLB_GetStadiumFiles_80C7AF48` | 222 | GetStadiumFiles(out, number) (0x80C7AF48): out = table[number - 1] (gfx id, tbl id, tbl root). |
 | `0x80CD3F6C` | `fn_1_75E918` |  | `MLB_ShowStadium_80CD3F6C` | 196 | ShowStadium(screen, number, force) (0x80CD3F6C) of the Exhibition stadium select. The game's version: when the resource manager is idle it loads the stadium's menu pack once (flag at +0x2941 + number), and once loaded draws it on both display objects (modes 1 and 2) unless it is already the one shown (+0x293C). Same here, plus the new stadiums. |
 
-### `hle/mlb/options_row.cpp` (15)
+### `hle/mlb/options_row.cpp` (17)
 
 Season Settings rows of our own in SYSTEM > OPTIONS (scene 0x12D): CONTRACTS (always; season_contracts.cpp: Original 5 years / 30 M$, The Show 15 / 35 M$, Modern 15 / 65 M$), and for long games (season_retire.h) RETIRE AGE (35..50), RETIRE LIMIT (season_retire.h kRetireLimits) and DRAFT ROUNDS (1..10, season_draft.cpp). The Season tab holds 18 rows: 14 of the game's, then these four (CONTRACTS first, so it can show alone). docs/ingenieria-inversa.md "Opciones de la temporada" has the screen; in short: - 0x80BC57B0 fills a tab: Season shows {18, 17, 14}[2] rows (0x80D2ADA8); row i gets lbl_1_ro...
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x809C4940` | `fn_1_44F2EC` |  | `MLB_LifeSystemRead_809C4940` | 773 | 0x809C4940 (screen): reads the settings (entry, and B reverting): ours too. |
-| `0x809C4B74` | `fn_1_44F520` |  | `MLB_LifeSystemChanged_809C4B74` | 784 | 0x809C4B74 (screen): are there changes (lights OK; B reverts)? Ours counts. |
-| `0x809C4EBC` | `fn_1_44F868` |  | `MLB_LifeSystemApply_809C4EBC` | 793 | 0x809C4EBC (screen): applies the settings (OK, SAVE): ours is written to [life]. |
-| `0x809C5670` | `fn_1_45001C` | 100.0 | `MLB_LifeSystemBuild_809C5670` | 765 | 0x809C5670 (screen): builds the SYSTEM screen; then our row's four widgets. |
-| `0x809C7C84` | `fn_1_452630` |  | `MLB_LifeSystemButtons_809C7C84` | 880 | 0x809C7C84 (screen): the buttons' input; up into the right column now lands on our row (its new bottom). |
-| `0x809C81B0` | `fn_1_452B5C` |  | `MLB_LifeSystemRows14_809C81B0` | 869 |  |
-| `0x809C87C8` | `fn_1_453174` |  | `MLB_LifeSystemRows10_809C87C8` | 861 |  |
-| `0x809C9154` | `fn_1_453B00` |  | `MLB_LifeSystemValues_809C9154` | 803 | 0x809C9154 (screen): shows each row's value, every frame: ours shows its current one. |
-| `0x80BC57B0` | `fn_1_65015C` |  | `MLB_OptionsFillTab_80BC57B0` | 474 | 0x80BC57B0: fills the current tab. |
-| `0x80BC5A6C` | `fn_1_650418` |  | `MLB_OptionsHelp_80BC5A6C` | 511 | 0x80BC5A6C (screen, cursor message): the help line; our rows have none of their own, so the screen's. |
-| `0x80BC69CC` | `fn_1_651378` |  | `MLB_OptionsKeep_80BC69CC` | 482 | 0x80BC69CC: the shown values become the entry copy; our rows start at the configured values. |
-| `0x80BC6B84` | `fn_1_651530` | 100.0 | `MLB_OptionsApply_80BC6B84` | 494 | 0x80BC6B84: OK applies the values; then ours are saved. |
-| `0x80C14F94` | `fn_1_69F940` |  | `MLB_OptionsRowNext_80C14F94` | 557 | 0x80C14F94 (row): A takes the next value; says whether it changed. |
-| `0x80C15228` | `fn_1_69FBD4` | 100.0 | `MLB_OptionsRowCount_80C15228` | 521 | 0x80C15228 (row): how many values its set has. |
-| `0x80C15240` | `fn_1_69FBEC` |  | `MLB_OptionsRowValue_80C15240` | 539 | 0x80C15240 (row): draws its value (picture, then the value's color and place). Ours: the game's own draw with sets[N] pointing at our table for the call (those slots are the first words of the counts table). |
+| `0x809C4940` | `fn_1_44F2EC` |  | `MLB_LifeSystemRead_809C4940` | 894 | 0x809C4940 (screen): reads the settings (entry, and B reverting): ours too. |
+| `0x809C4B74` | `fn_1_44F520` |  | `MLB_LifeSystemChanged_809C4B74` | 905 | 0x809C4B74 (screen): are there changes (lights OK; B reverts)? Ours counts. |
+| `0x809C4EBC` | `fn_1_44F868` |  | `MLB_LifeSystemApply_809C4EBC` | 914 | 0x809C4EBC (screen): applies the settings (OK, SAVE): ours is written to [life]. |
+| `0x809C5670` | `fn_1_45001C` | 100.0 | `MLB_LifeSystemBuild_809C5670` | 886 | 0x809C5670 (screen): builds the SYSTEM screen; then our row's four widgets. |
+| `0x809C7C84` | `fn_1_452630` |  | `MLB_LifeSystemButtons_809C7C84` | 1001 | 0x809C7C84 (screen): the buttons' input; up into the right column now lands on our row (its new bottom). |
+| `0x809C81B0` | `fn_1_452B5C` |  | `MLB_LifeSystemRows14_809C81B0` | 990 |  |
+| `0x809C87C8` | `fn_1_453174` |  | `MLB_LifeSystemRows10_809C87C8` | 982 |  |
+| `0x809C9154` | `fn_1_453B00` |  | `MLB_LifeSystemValues_809C9154` | 924 | 0x809C9154 (screen): shows each row's value, every frame: ours shows its current one. |
+| `0x80BC4E3C` | `fn_1_64F7E8` |  | `MLB_OptionsInput_80BC4E3C` | 603 | 0x80BC4E3C (screen): the screen's input each frame (state 0 of 0x80BC4CE4: L / R tabs, A on a row, OK, CANCEL, B on the buttons). PORT SETTINGS turns the screen into CONTROLS and back here, out of the game's A. |
+| `0x80BC5110` | `fn_1_64FABC` |  | `MLB_OptionsRowA_80BC5110` | 593 | 0x80BC5110 (screen): A on a row takes its next value (and, on the Season and Controller tabs, changes the rows that depend on it). PORT SETTINGS has rows of its own: options_port.cpp. |
+| `0x80BC57B0` | `fn_1_65015C` |  | `MLB_OptionsFillTab_80BC57B0` | 537 | 0x80BC57B0: fills the current tab. PORT SETTINGS fills its own; otherwise the game's tables come back first. |
+| `0x80BC5A6C` | `fn_1_650418` |  | `MLB_OptionsHelp_80BC5A6C` | 585 | 0x80BC5A6C (screen, cursor message): the help line; our rows have none of their own, so the screen's. |
+| `0x80BC69CC` | `fn_1_651378` |  | `MLB_OptionsKeep_80BC69CC` | 554 | 0x80BC69CC: the shown values become the entry copy; our rows start at the configured values. Each screen calls it once while it is built: PORT SETTINGS decides there whether this screen is its own. |
+| `0x80BC6B84` | `fn_1_651530` | 100.0 | `MLB_OptionsApply_80BC6B84` | 567 | 0x80BC6B84: OK applies the values; then ours are saved. PORT SETTINGS saves its own instead. |
+| `0x80C14F94` | `fn_1_69F940` |  | `MLB_OptionsRowNext_80C14F94` | 652 | 0x80C14F94 (row): A takes the next value; says whether it changed. |
+| `0x80C15228` | `fn_1_69FBD4` | 100.0 | `MLB_OptionsRowCount_80C15228` | 614 | 0x80C15228 (row): how many values its set has. |
+| `0x80C15240` | `fn_1_69FBEC` |  | `MLB_OptionsRowValue_80C15240` | 633 | 0x80C15240 (row): draws its value (picture, then the value's color and place). Ours: the game's own draw with sets[N] pointing at our table for the call (those slots are the first words of the counts table). |
 
 ### `hle/mlb/pitcher_delivery.cpp` (3)
 
@@ -584,30 +613,30 @@ The two-way player rule ("Ohtani rule", MLB since 2022), behind [season] two_way
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x80579DF8` | `fn_1_47A4` | 100.0 | `MLB_IsPitcher_80579DF8` | 248 | 0x80579DF8 (record): the record's +0x62, 1 for pitchers. The PITCHER screen's list (0x8066D754) asks it of every starter but the P, to offer a pitcher who is the DH as the starter; when that player already is the starter (two-way), he is not offered again. |
-| `0x8057BD3C` | `fn_1_66E8` | 100.0 | `MLB_MainPosition_8057BD3C` | 1569 | 0x8057BD3C (packed record): the main position (word +0x5C, bits 6..9), as the original. |
-| `0x805EF2F8` | `fn_1_79CA4` | 100.0 | `MLB_PressedA_805EF2F8` | 488 | 0x805EF2F8 (pad): A pressed, as the original (0x805EEB70, button 4). On the position panel, A on Pitcher asks for the second position instead of going on; A there keeps the answer and goes on. |
-| `0x805EF300` | `fn_1_79CAC` | 100.0 | `MLB_PressedB_805EF300` | 505 | 0x805EF300 (pad): B pressed (button 5). While asking for the second position, B goes back to the main one, Pitcher selected. |
-| `0x805F1040` | `fn_1_7B9EC` | 100.0 | `MLB_LineupGroups_805F1040` | 211 | 0x805F1040 (team): the team's groups. Season mode's backup (0x80B6BC64, the call returning to 0x80B6BCE4, its backup in r31 + 8) copies them next: the entries past 40 are kept then. |
-| `0x805F10A4` | `fn_1_7BA50` | 100.0 | `MLB_LineupSetGroups_805F10A4` | 225 | 0x805F10A4 (team, groups): sets a team's groups; from a backup, it also puts back the entries past 40. |
-| `0x8066CD74` | `fn_1_F7720` | 75.4 | `MLB_LineupBackupGroups_8066CD74` | 201 | 0x8066CD74 (backup, groups): copies the groups into the backup (+0xF0), and keeps the entries past 40. |
-| `0x80886C08` | `fn_1_3115B4` | 99.4 | `MLB_LineupSwap_80886C08` | 163 | 0x80886C08 (team, i, j, sort): swaps two lineup entries, then sorts them (sort != 0) and rebuilds the groups, as the original; with the two-way player rule the swap may keep one player in both the P and the DH entries (see above). |
-| `0x80887900` | `fn_1_3122AC` |  | `MLB_AutoLineup_80887900` | 734 |  |
-| `0x80977244` | `fn_1_401BF0` | 100.0 | `MLB_AdvantagesEnter_80977244` | 1642 |  |
-| `0x809772CC` | `fn_1_401C78` |  | `MLB_AdvantagesUpdate_809772CC` | 1644 |  |
-| `0x809BD278` | `fn_1_447C24` | 100.0 | `MLB_ShopTabs_809BD278` | 1333 |  |
-| `0x809DF54C` | `fn_1_469EF8` |  | `MLB_PracticeAlone_809DF54C` | 1285 |  |
-| `0x80A21160` | `fn_1_4ABB0C` |  | `MLB_CreationGrowth_80A21160` | 1683 | The finalizer calls this after pitching abilities and before building growth from the record. |
-| `0x80A2F88C` | `fn_1_4BA238` | 100.0 | `MLB_LifeIsPitcher_80A2F88C` | 1505 |  |
-| `0x80A367A0` | `fn_1_4C114C` | 100.0 | `MLB_PositionCursor_80A367A0` | 519 | 0x80A367A0 (panel): the cursor moved, or A confirmed: marks the panel and sets the main position, as the original; not while asking for the second position, and Pitcher when it was answered. |
-| `0x80A3E79C` | `fn_1_4C9148` |  | `MLB_ShopStock_80A3E79C` | 1322 |  |
-| `0x80A53244` | `fn_1_4DDBF0` | 100.0 | `MLB_WeaknessEnter_80A53244` | 1646 |  |
-| `0x80A532A8` | `fn_1_4DDC54` |  | `MLB_WeaknessUpdate_80A532A8` | 1648 |  |
-| `0x80A5B1F4` | `fn_1_4E5BA0` | 100.0 | `MLB_SetAptitude_80A5B1F4` | 546 |  |
-| `0x80B06888` | `fn_1_591234` | 100.0 | `MLB_IsPitcherById_80B06888` | 1534 | 0x80B06888 (id): whether that player is a pitcher (0x8085E988 == 1), as the original. The practice screen's update (0x8098B860, returning to 0x8098B994) asks it each frame to show its pitcher or its batter ability panel (0x8097DEFC): for the two-way MLB Life player, the drills picked with X. |
-| `0x80B599F0` | `fn_1_5E439C` | 100.0 | `MLB_ScriptText_80B599F0` | 1392 | 0x80B599F0 (interpreter, text id): the text's string, as the original (0x80B5BEB8 with the bank's descriptor); the role question's own texts in its copies. |
-| `0x80B5C0E4` | `fn_1_5E6A90` | 100.0 | `MLB_ScriptStart_80B5C0E4` | 1373 | 0x80B5C0E4 (interpreter): readies its script, as the original: the bank's descriptor (virtual +0x20) gives the pack and its script table, and the script's code goes to +0x40. The manager's talk with a two-way MLB Life player gets the copy with the role question instead. |
-| `0x80B5C334` | `fn_1_5E6CE0` | 100.0 | `MLB_ScriptJump_80B5C334` | 1417 | 0x80B5C334 (interpreter, pc): jumps, as the original (+0x4C the PC, +0x48 its word); a copy jumping to one of its answers is the player's choice. |
+| `0x80579DF8` | `fn_1_47A4` | 100.0 | `MLB_IsPitcher_80579DF8` | 249 | 0x80579DF8 (record): the record's +0x62, 1 for pitchers. The PITCHER screen's list (0x8066D754) asks it of every starter but the P, to offer a pitcher who is the DH as the starter; when that player already is the starter (two-way), he is not offered again. |
+| `0x8057BD3C` | `fn_1_66E8` | 100.0 | `MLB_MainPosition_8057BD3C` | 1575 | 0x8057BD3C (packed record): the main position (word +0x5C, bits 6..9), as the original. |
+| `0x805EF2F8` | `fn_1_79CA4` | 100.0 | `MLB_PressedA_805EF2F8` | 494 | 0x805EF2F8 (pad): A pressed, as the original (0x805EEB70, button 4). On the position panel, A on Pitcher asks for the second position instead of going on; A there keeps the answer and goes on. On the main menu's PORT SETTINGS button the menu's own frame does not see A (mainmenu_port.cpp). |
+| `0x805EF300` | `fn_1_79CAC` | 100.0 | `MLB_PressedB_805EF300` | 511 | 0x805EF300 (pad): B pressed (button 5). While asking for the second position, B goes back to the main one, Pitcher selected. |
+| `0x805F1040` | `fn_1_7B9EC` | 100.0 | `MLB_LineupGroups_805F1040` | 212 | 0x805F1040 (team): the team's groups. Season mode's backup (0x80B6BC64, the call returning to 0x80B6BCE4, its backup in r31 + 8) copies them next: the entries past 40 are kept then. |
+| `0x805F10A4` | `fn_1_7BA50` | 100.0 | `MLB_LineupSetGroups_805F10A4` | 226 | 0x805F10A4 (team, groups): sets a team's groups; from a backup, it also puts back the entries past 40. |
+| `0x8066CD74` | `fn_1_F7720` | 75.4 | `MLB_LineupBackupGroups_8066CD74` | 202 | 0x8066CD74 (backup, groups): copies the groups into the backup (+0xF0), and keeps the entries past 40. |
+| `0x80886C08` | `fn_1_3115B4` | 99.4 | `MLB_LineupSwap_80886C08` | 164 | 0x80886C08 (team, i, j, sort): swaps two lineup entries, then sorts them (sort != 0) and rebuilds the groups, as the original; with the two-way player rule the swap may keep one player in both the P and the DH entries (see above). |
+| `0x80887900` | `fn_1_3122AC` |  | `MLB_AutoLineup_80887900` | 740 |  |
+| `0x80977244` | `fn_1_401BF0` | 100.0 | `MLB_AdvantagesEnter_80977244` | 1648 |  |
+| `0x809772CC` | `fn_1_401C78` |  | `MLB_AdvantagesUpdate_809772CC` | 1650 |  |
+| `0x809BD278` | `fn_1_447C24` | 100.0 | `MLB_ShopTabs_809BD278` | 1339 |  |
+| `0x809DF54C` | `fn_1_469EF8` |  | `MLB_PracticeAlone_809DF54C` | 1291 |  |
+| `0x80A21160` | `fn_1_4ABB0C` |  | `MLB_CreationGrowth_80A21160` | 1689 | The finalizer calls this after pitching abilities and before building growth from the record. |
+| `0x80A2F88C` | `fn_1_4BA238` | 100.0 | `MLB_LifeIsPitcher_80A2F88C` | 1511 |  |
+| `0x80A367A0` | `fn_1_4C114C` | 100.0 | `MLB_PositionCursor_80A367A0` | 525 | 0x80A367A0 (panel): the cursor moved, or A confirmed: marks the panel and sets the main position, as the original; not while asking for the second position, and Pitcher when it was answered. |
+| `0x80A3E79C` | `fn_1_4C9148` |  | `MLB_ShopStock_80A3E79C` | 1328 |  |
+| `0x80A53244` | `fn_1_4DDBF0` | 100.0 | `MLB_WeaknessEnter_80A53244` | 1652 |  |
+| `0x80A532A8` | `fn_1_4DDC54` |  | `MLB_WeaknessUpdate_80A532A8` | 1654 |  |
+| `0x80A5B1F4` | `fn_1_4E5BA0` | 100.0 | `MLB_SetAptitude_80A5B1F4` | 552 |  |
+| `0x80B06888` | `fn_1_591234` | 100.0 | `MLB_IsPitcherById_80B06888` | 1540 | 0x80B06888 (id): whether that player is a pitcher (0x8085E988 == 1), as the original. The practice screen's update (0x8098B860, returning to 0x8098B994) asks it each frame to show its pitcher or its batter ability panel (0x8097DEFC): for the two-way MLB Life player, the drills picked with X. |
+| `0x80B599F0` | `fn_1_5E439C` | 100.0 | `MLB_ScriptText_80B599F0` | 1398 | 0x80B599F0 (interpreter, text id): the text's string, as the original (0x80B5BEB8 with the bank's descriptor); the role question's own texts in its copies. |
+| `0x80B5C0E4` | `fn_1_5E6A90` | 100.0 | `MLB_ScriptStart_80B5C0E4` | 1379 | 0x80B5C0E4 (interpreter): readies its script, as the original: the bank's descriptor (virtual +0x20) gives the pack and its script table, and the script's code goes to +0x40. The manager's talk with a two-way MLB Life player gets the copy with the role question instead. |
+| `0x80B5C334` | `fn_1_5E6CE0` | 100.0 | `MLB_ScriptJump_80B5C334` | 1423 | 0x80B5C334 (interpreter, pc): jumps, as the original (+0x4C the PC, +0x48 its word); a copy jumping to one of its answers is the player's choice. |
 
 ### `hle/mlb/viewer_scene.cpp` (1)
 
@@ -878,11 +907,11 @@ A digital button bound to L or R has no analog travel of its own. On real hardwa
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x800B734C` | `fn_800B734C` |  | `PAD__Reset_HLE` | 205 |  |
-| `0x800B7454` | `fn_800B7454` |  | `PAD__Recalibrate_HLE` | 211 |  |
-| `0x800B7560` | `fn_800B7560` |  | `PAD__Init_HLE` | 161 |  |
-| `0x800B76BC` | `fn_800B76BC` |  | `PAD__Read_HLE` | 199 | PADRead: gathers every GameCube pad source for the frame and writes the statuses to guest memory. |
-| `0x800B7B78` | `fn_800B7B78` | 100.0 | `PAD__ControlMotor_HLE` | 220 |  |
+| `0x800B734C` | `fn_800B734C` |  | `PAD__Reset_HLE` | 231 |  |
+| `0x800B7454` | `fn_800B7454` |  | `PAD__Recalibrate_HLE` | 237 |  |
+| `0x800B7560` | `fn_800B7560` |  | `PAD__Init_HLE` | 181 |  |
+| `0x800B76BC` | `fn_800B76BC` |  | `PAD__Read_HLE` | 225 | PADRead: gathers every GameCube pad source for the frame and writes the statuses to guest memory. |
+| `0x800B7B78` | `fn_800B7B78` | 100.0 | `PAD__ControlMotor_HLE` | 246 |  |
 
 ### `hle/input/wpad.cpp` (14)
 

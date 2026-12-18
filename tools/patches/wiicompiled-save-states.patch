@@ -511,9 +511,9 @@ index 11ae51b..683fa2d 100644
 +    Option developer{Tr("MODO DESARROLLADOR", "DEVELOPER MODE"),
 +                     Tr("Herramientas para probar: el menú Developer de F10 y los estados guardados "
 +                        "(F5 guarda, F7 carga, F6 cambia de ranura). Un estado solo dura mientras el juego "
-+                        "esté abierto.",
++                        "esté abierto. También guarda el registro de depuración (UserData/debug/debug.log).",
 +                        "Testing tools: the F10 Developer menu and save states (F5 saves, F7 loads, F6 picks "
-+                        "the slot). A state only lasts while the game stays open."),
++                        "the slot). A state only lasts while the game stays open. Also keeps the debug log (UserData/debug/debug.log)."),
 +                     YesNo(), RuntimeConfigFile::DeveloperMode(false) ? 1 : 0, false};
  
      // MEJORAS: what the Wii game does not have (how it plays, what it offers). Each one starts as on the

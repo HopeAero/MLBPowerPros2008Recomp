@@ -1,0 +1,21 @@
+diff --git a/aurora-main/lib/gx/shader.cpp b/aurora-main/lib/gx/shader.cpp
+index 5bbdc4d..77145d6 100644
+--- a/aurora-main/lib/gx/shader.cpp
++++ b/aurora-main/lib/gx/shader.cpp
+@@ -1163,10 +1163,14 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
+       continue;
+     }
+     const auto& tcg = config.tcgs[i];
++    // Centroid: with MSAA, a pixel on the edge of a quad takes its texture coordinate inside the quad, not
++    // at the pixel centre outside it. Text and HUD pieces are quads cut from shared atlases; at the pixel
++    // centre the coordinate reached the neighbouring glyph or cell and drew a thin line between pieces.
++    // Without MSAA centroid is the pixel centre, so nothing changes.
+     if (tcg.type == GX_TG_MTX3x4) {
+-      vtxOutAttrs += fmt::format("\n    @location({}) tex{}_uvw: vec3f,", vtxOutIdx++, i);
++      vtxOutAttrs += fmt::format("\n    @location({}) @interpolate(perspective, centroid) tex{}_uvw: vec3f,", vtxOutIdx++, i);
+     } else {
+-      vtxOutAttrs += fmt::format("\n    @location({}) tex{}_uv: vec2f,", vtxOutIdx++, i);
++      vtxOutAttrs += fmt::format("\n    @location({}) @interpolate(perspective, centroid) tex{}_uv: vec2f,", vtxOutIdx++, i);
+     }
+     if (tcg.src >= GX_TG_TEX0 && tcg.src <= GX_TG_TEX7) {
+       vtxXfrAttrs += fmt::format("\n    var tc{} = vec4f({}, 1.0, 1.0);", i,

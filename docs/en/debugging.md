@@ -4,7 +4,7 @@ Tools to find bugs in any mode (Exhibition, Season, MLB Life, League, Arrange, S
 
 ## Debug console
 
-Off by default. Turn it on with the environment variable `MLBPP_DEBUG=1` when starting the game (also in the port players get, so a tester can send their log).
+Off by default. Turn it on with **SETTINGS > INTERFACE > DEVELOPER MODE** in the launcher (`[debug] developer_mode = true`, no variables: so a tester can send their log) or with the environment variable `MLBPP_DEBUG=1` when starting the game. Besides `UserData/debug/debug.log`, every run leaves its full output (version, each patch's messages such as `[two-way]`) in `UserData/Logs/<product>_<time>_pid<pid>/console.log` (portable install) or in `%LOCALAPPDATA%\WiiCompiled\Logs`; they are deleted after 4 days.
 
 - **Commands:** written to `<user data>\debug\cmd.txt`, one per line (in the dev build, `local\wiicompiled-mlb\build\UserData\debug\cmd.txt`). The game runs them on the next frame and deletes the file.
 - **Results:** on the console (`[debug]` lines) and in `<user data>\debug\debug.log`.
