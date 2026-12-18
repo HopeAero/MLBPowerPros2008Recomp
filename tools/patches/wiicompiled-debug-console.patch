@@ -116,7 +116,7 @@ diff --git a/runtime/src/hle/mlb/debug_console.cpp b/runtime/src/hle/mlb/debug_c
 new file mode 100644
 --- /dev/null
 +++ b/runtime/src/hle/mlb/debug_console.cpp
-@@ -0,0 +1,383 @@
+@@ -0,0 +1,385 @@
 +// Debug console (debug_console.h): commands from a file, state dumps, memory watches, a frame
 +// watchdog and a date-stall check, for any game mode. Addresses: docs/ingenieria-inversa.md §8
 +// (scene manager) and §9 (Season state).
@@ -449,12 +449,14 @@ new file mode 100644
 +
 +}  // namespace
 +
++// MLBPP_DEBUG, or the launcher's DEVELOPER MODE (players turn the log on without a variable; it can
++// change while the game runs).
 +bool Enabled() {
-+    static const bool on = [] {
++    static const bool env = [] {
 +        const char* v = std::getenv("MLBPP_DEBUG");
 +        return v && *v && *v != '0';
 +    }();
-+    return on;
++    return env || RuntimeConfigFile::DeveloperMode(false);
 +}
 +
 +void OnHostFrame() {

@@ -42,5 +42,13 @@
   "fn_1_5FE4B0": {"area": "season", "es": "Elige el estadio de un partido de Temporada según el equipo local, la pretemporada o el All-Star.", "en": "Picks a Season match's stadium from the home team, spring training or the All-Star game."},
   "fn_1_5FE3E8": {"area": "season", "es": "Sortea si llueve en un partido según el estadio y el mes.", "en": "Rolls whether a match gets rain, by stadium and month."},
   "fn_1_52E48": {"area": "ui", "es": "Muestra las medidas y el techo del estadio elegido en la pantalla de estadio de casa.", "en": "Shows the chosen stadium's dimensions and roof on the home stadium screen."},
-  "fn_1_521E8": {"area": "ui", "es": "Pantalla de estadio de casa: mueve el cursor y guarda el estadio elegido.", "en": "Home stadium screen: moves the cursor and saves the chosen stadium."}
+  "fn_1_521E8": {"area": "ui", "es": "Pantalla de estadio de casa: mueve el cursor y guarda el estadio elegido.", "en": "Home stadium screen: moves the cursor and saves the chosen stadium."},
+  "fn_1_1694E0": {"area": "match", "es": "Arma la cabeza del jugador: el modelo de cara por número y expresión, y la pieza de pelo o gorra.", "en": "Builds a player's head: the face model by number and expression, and the hair or cap piece."},
+  "fn_1_176488": {"area": "match", "es": "Carga la lista fija de piezas del cuerpo y del equipo desde los packs de modelos.", "en": "Loads the fixed list of body and equipment pieces from the model packs."},
+  "fn_1_177080": {"area": "match", "es": "Elige la variante de cada pieza cargada del modelo del jugador.", "en": "Picks the variant of each loaded piece of the player model."},
+  "fn_1_177C88": {"area": "match", "es": "Gira dos cadenas de cinco huesos del jugador hacia una dirección.", "en": "Turns two five-bone chains of the player toward a direction."},
+  "fn_1_178F20": {"area": "match", "es": "Gira dos pares de huesos del jugador sobre el eje vertical según un valor de giro.", "en": "Turns two pairs of the player's bones about the vertical axis by a turn value."},
+  "fn_1_10D54": {"area": "ui", "es": "Pantalla de apariencia del jugador (Success, MLB Life y otro modo): diez filas, listas de opciones y vista previa en vivo.", "en": "Player appearance screen (Success, MLB Life and one more mode): ten rows, option lists and a live preview."},
+  "fn_1_F7CC": {"area": "ui", "es": "Construye la pantalla de apariencia del jugador.", "en": "Builds the player appearance screen."},
+  "fn_1_2B70CC": {"area": "roster", "es": "Guarda la cara del jugador en su registro (campo de 12 bits).", "en": "Stores the player's face in his record (12-bit field)."}
 }

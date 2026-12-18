@@ -47,7 +47,7 @@ renglón nativo usa el mecanismo de `hle/mlb/options_row.cpp`.
 
 ---
 
-### Tarea 1: Sacar el modelo de opciones del launcher
+### Task 1: Sacar el modelo de opciones del launcher
 
 **Archivos:**
 - Crear: `runtime/include/launcher_settings.h`, `runtime/src/launcher_settings.cpp`
@@ -101,7 +101,7 @@ const char* AppliesLabel(Applies applies);          // Tr("Ahora","Now") ...
   Run: `tools/test-launcher.ps1` (incluye `launcher_nav_probe.inc` y `launcher_controls_probe.inc`).
   Esperado: pasa igual que antes.
 
-### Tarea 2: Clasificar cada opción por momento de aplicación
+### Task 2: Clasificar cada opción por momento de aplicación
 
 **Archivos:**
 - Modificar: `runtime/src/launcher_settings.cpp` (tabla de clasificación)
@@ -148,7 +148,7 @@ assert(AppliesForKey("unknown.key") == Applies::Restart);   // lo no comprobado 
   gris con la ayuda «Se cambia sin una temporada cargada» / «Change it with no season loaded». Test: una `Option`
   con esa clave y el indicador de temporada cargada → `LockedNow` es true.
 
-### Tarea 3: La pantalla PORT SETTINGS dentro del juego
+### Task 3: La pantalla PORT SETTINGS dentro del juego
 
 **Archivos:**
 - Crear: `runtime/include/port_settings.h`, `runtime/src/port_settings.cpp`
@@ -225,7 +225,7 @@ assert(!port_settings::CloseNeedsPrompt(false));
   - Con un mando Xbox, Guide puede abrir la Xbox Game Bar de Windows. Si la abre, se anota en la ayuda de la
     pantalla y en el traspaso que en Xbox se usa Vista+Menú; no se intenta desactivar la Game Bar.
 
-### Tarea 4: Renglón nativo PORT SETTINGS en SYSTEM > OPTIONS (menú principal)
+### Task 4: Renglón nativo PORT SETTINGS en SYSTEM > OPTIONS (menú principal)
 
 **Archivos:**
 - Modificar: `runtime/src/hle/mlb/options_row.cpp` (y su registro de natives)
@@ -254,7 +254,7 @@ assert(!port_settings::CloseNeedsPrompt(false));
   OPTIONS sigue funcionando (OK guarda, las otras filas cambian). La pestaña Season (18 filas) no cambia. Capturas
   PrintWindow.
 
-### Tarea 5: Parche, comprobaciones y documentación
+### Task 5: Parche, comprobaciones y documentación
 
 **Archivos:**
 - Modificar: `tools/wiicompiled-translate.ps1` (añadir `'wiicompiled-port-settings'` al final de la cadena)
@@ -276,7 +276,7 @@ assert(!port_settings::CloseNeedsPrompt(false));
   Run: `python -I tools/site/build.py` y revisar `local/site/index.html`. Publicar (`--publish`) solo junto con el
   commit, en la tarea 6.
 
-### Tarea 6: Commit (con permiso del usuario)
+### Task 6: Commit (con permiso del usuario)
 
 - [ ] **Paso 1:** Preguntar al usuario. Con su permiso: commit del parche, la cadena, los docs y el roadmap; los
   parches pendientes `wiicompiled-tex-copy-filter` y `wiicompiled-present-mailbox` van en commits aparte, si

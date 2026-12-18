@@ -1,0 +1,40 @@
+diff --git a/aurora-main/lib/dolphin/gx/GXFrameBuffer.cpp b/aurora-main/lib/dolphin/gx/GXFrameBuffer.cpp
+index dfa305b..c9ff41b 100644
+--- a/aurora-main/lib/dolphin/gx/GXFrameBuffer.cpp
++++ b/aurora-main/lib/dolphin/gx/GXFrameBuffer.cpp
+@@ -542,7 +542,12 @@ void GXCopyTex(void* dest, GXBool clear) {
+   if (aurora::gx::render_target_has_alpha(g_gxState.pixelFmt)) {
+     clearState.clearAlpha = clear && alphaUpdate;
+   }
+-  const auto copyFilter = combined_copy_filter_coefficients(g_gxState.copyFilterVFilter);
++  auto copyFilter = combined_copy_filter_coefficients(g_gxState.copyFilterVFilter);
++  // The option covers texture copies too, as in Dolphin: MLB filters every copy (10/43/10), and the
++  // copies it draws back over the field (banners, fielding HUD) came out vertically blurred.
++  if (aurora::g_config.disableCopyFilter) {
++    copyFilter = {0, copyFilter[0] + copyFilter[1] + copyFilter[2], 0};
++  }
+   // Skip only recurring color copies so one-shot copies are never lost.
+   const bool producedConsecutively = handle.revision != 0 && currentFrame - handle.lastProducedFrame <= 1;
+   const bool persistentCopy = !aurora::gx::is_depth_format(texCopyFmt) && !producedConsecutively;
+diff --git a/aurora-main/lib/gfx/common.cpp b/aurora-main/lib/gfx/common.cpp
+index d22b37a..c082550 100644
+--- a/aurora-main/lib/gfx/common.cpp
++++ b/aurora-main/lib/gfx/common.cpp
+@@ -386,10 +386,16 @@ static ResolveSamplingPlan make_resolve_sampling_plan(const TextureHandle& targe
+                                 !differsFromDst(target->size.height, sourceRect.w());
+   const bool needsShaderSampling =
+       halfScale || copyFilterActive || forceOpaqueAlpha || !sourceMatchesIntegerRect || !dstMatchesSource;
++  // A copy whose target is within a texel of its source (a 281.6-wide source into 282 texels) is not a
++  // real scale: linear sampling there reads a texel past the copied area at the edge and leaves a dark
++  // seam line where the game draws the copy back (MLB's fielding view and banners, once the copy filter
++  // is off). Those sample nearest, as they did while the filter was on.
++  const bool realScale = target && (std::abs(static_cast<float>(target->size.width) - sourceRect.z()) > 1.0f ||
++                                    std::abs(static_cast<float>(target->size.height) - sourceRect.w()) > 1.0f);
+   return {
+       .needsConversion = tex_copy_conv::needs_conversion(format),
+       .needsShaderSampling = needsShaderSampling,
+-      .usesLinearSampling = halfScale || (needsShaderSampling && !copyFilterActive),
++      .usesLinearSampling = halfScale || (needsShaderSampling && !copyFilterActive && realScale),
+   };
+ }
+ 
