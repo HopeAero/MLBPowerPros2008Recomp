@@ -32,34 +32,6 @@ def head(lod, met):
     raise ValueError(f"missing {name}")
 
 
-def skin():
-    """The Up head-skin mesh (the material-0 mesh reaching y -1.95) and a centre inside it."""
-    data, model = head("up", False)
-    for mesh in model.meshes:
-        pts = np.array(pj7m.array(data, mesh, "pos"))
-        if pts[:, 1].min() < -1.5 and pts[:, 1].max() < 2:
-            return pts, np.array([0.0, 1.05, 0.34])
-    raise ValueError("no head-skin mesh in pM_U_head_cap")
-
-
-def outside_skin(pos, gap=0.03):
-    """Approximate the skin surface for legacy fits using six nearby directions."""
-    global SKIN
-    if SKIN is None:
-        SKIN = skin()
-    pts, centre = SKIN
-    sdir = pts - centre
-    sdist = np.linalg.norm(sdir, axis=1)
-    sdir /= sdist[:, None]
-    d = pos - centre
-    dist = np.linalg.norm(d, axis=1)
-    u = d / np.maximum(dist, 1e-8)[:, None]
-    near = np.argsort(-(u @ sdir.T), axis=1)[:, :6]
-    floor = sdist[near].mean(axis=1) + gap
-    scale = np.where((dist < floor) & (pos[:, 1] > -0.5), floor / np.maximum(dist, 1e-8), 1.0)
-    return centre + d * scale[:, None]
-
-
 def bounds(p):
     return np.stack((np.min(p, axis=0), np.max(p, axis=0)))
 
@@ -78,7 +50,7 @@ def fit(models):
     return dict(axes="XYZ, +Y up, +Z forward", scale=scale, translation=offset,
                 source_face=source.tolist(), target_face=face.tolist(),
                 rim_z=radius + rim[:, 2].min(), apothem=radius,
-                tuck_y=1.32, clearance=0.03, outline=0.09)
+                tuck_y=1.32, clearance=0.03)
 
 
 def face_palette():
@@ -146,90 +118,100 @@ def split_rim(vertices, faces, height):
     return np.array(rows), np.array(result)
 
 
-SKIN = None  # (head-skin points, centre), loaded on first use
 HEAD_TOP = 1.45  # top of the Up head-skin mesh (cap mesh 0 / helmet mesh 2)
 
 
-def reach_rim(pos, rim_z, top=1.55, base=0.0, bins=180):
-    """Legacy fit for other styles with uneven root heights."""
-    angle = np.arctan2(pos[:, 0], pos[:, 2] - rim_z)
-    sector = ((angle + np.pi) / (2 * np.pi) * bins).astype(int) % bins
-    peak = np.full(bins, -np.inf)
-    np.maximum.at(peak, sector, pos[:, 1])
-    # A sector without vertices takes its neighbours' height (no stretch from an empty bin).
-    filled = np.where(np.isfinite(peak), peak, top)
-    need = np.clip((top - base) / np.maximum(filled - base, 1e-3), 1.0, 3.0)
-    factor = need[sector]
-    y = pos[:, 1]
-    pos[:, 1] = np.where(y > base, base + (y - base) * factor, y)
-    return pos
+def components(pos, faces):
+    """Yield the original indices of each connected surface."""
+    # Weld UV seams for connectivity only. Propagate the lowest vertex
+    # index across each triangle until every component has a single label.
+    points, index = np.unique(pos, axis=0, return_inverse=True)
+    index = index.ravel()
+    triangles = index[faces]
+    labels = np.arange(len(points))
+    while True:
+        lowest = labels[triangles].min(axis=1)
+        if np.all(labels[triangles] == lowest[:, None]):
+            break
+        np.minimum.at(labels, triangles, lowest[:, None])
+        labels = labels[labels]
+    for group in np.unique(labels[triangles]):
+        yield np.flatnonzero(labels[index] == group)
 
 
-def tuck(pos, fit):
-    """Constrain the upper band to the inside of the crown, including the outline."""
+def join_braid(pos, groups, fit):
+    """Close the two source gaps of 047 with rigid translations only."""
+    # In both EDIT levels only the three braid sections lie wholly below
+    # the rim. Start at the nape and line up adjacent nearest vertices.
+    braid = [g for g in groups if pos[g, 1].max() < fit["tuck_y"]]
+    if len(braid) != 3:
+        return
+    braid.sort(key=lambda g: -pos[g, 2].mean())
+    for root, tip in zip(braid, braid[1:]):
+        delta = pos[root, None] - pos[tip]
+        distance = np.linalg.norm(delta, axis=2)
+        closest = delta[np.unravel_index(distance.argmin(), distance.shape)]
+        # A single point of contact can still rasterize as a gap.
+        axis = pos[root].mean(0) - pos[tip].mean(0)
+        pos[tip] += closest + fit["clearance"] * axis / max(np.linalg.norm(axis), 1e-8)
+
+
+def outer_locks(pos, groups, fit):
+    """Keep distant, independently modelled ponytails out of the scalp tuck."""
+    radius = fit["apothem"]
+    radial = pos[:, ::2] - [0, fit["rim_z"]]
+    reach = (radial @ PLANES).max(1)
+    outer = np.zeros(len(pos), dtype=bool)
+    for group in groups:
+        # Short fringes can straddle the rim too. Require both an external
+        # centre and a tip at least half a crown radius beyond the rim.
+        if reach[group].max() > 1.5 * radius and (radial[group].mean(0) @ PLANES).max() > radius:
+            outer[group] = True
+    return outer
+
+
+def tuck(pos, fit, outer=None):
+    """Tuck scalp roots under the crown while preserving external locks."""
     start = fit["tuck_y"]
     y = pos[:, 1]
     above = np.maximum(0, y - start)
+    if outer is not None:
+        above[outer] = 0
     y -= above - 0.6 * np.tanh(above / 0.6)
     center = [0, fit["rim_z"]]
     radial = pos[:, ::2] - center
     reach = (radial @ PLANES).max(1)
     limit = fit["apothem"] - fit["clearance"] - 0.2 * np.maximum(y - HEAD_TOP, 0)
     blend = np.clip(1 + (y - start) / 0.05, 0, 1)
+    if outer is not None:
+        # Anchor the near end at its original height. Fade the radial
+        # adjustment to zero at the outer edge of the fitting band.
+        blend[outer] *= np.clip(3 - 2 * reach[outer] / fit["apothem"], 0, 1)
     shrink = blend * np.maximum(0, 1 - limit / np.maximum(reach, 1e-8))
     pos[:, ::2] = center + radial * (1 - shrink[:, None])
     return pos
 
 
-def clear_stock_hair(pos, rim_z):
-    """Clear the stock hair 15-18 ridges below the helmet, leaving tips alone."""
-    center = [0, rim_z]
-    radial = pos[:, ::2] - center
-    reach = (radial @ PLANES).max(1)
-    # Stock peaks at 4.014. Allow a margin for chords between vertices.
-    blend = np.clip((pos[:, 1] + 0.65) / 0.75, 0, 1)
-    # The temples follow the narrower side of the cap. A full rear offset
-    # here detaches the side locks from the face in the front view.
-    floor = 4.09 - 0.23 * np.clip((radial[:, 1] + 1.8) / 1.8, 0, 1)
-    grow = blend * np.maximum(0, floor / np.maximum(reach, 1e-8) - 1)
-    pos[:, ::2] = center + radial * (1 + grow[:, None])
-
-
-def geometry(part, models, transform, outline):
+def geometry(part, models, transform):
     faces, normals, uv = parts.mesh(part, models)
     uv[:, 1] = 1 - uv[:, 1]  # undo the OBJ convention
     pos = part.positions.astype(float) * transform["scale"] + transform["translation"]
-    stock_fit = part.id == "001"
-    if not stock_fit:
-        pos = reach_rim(pos, transform["rim_z"])
-    rows = np.column_stack((pos, normals, uv))
-    if stock_fit:
-        # Keep a full-width cross section just below the lowest outline rim.
-        for height in (0.10, 1.17):
-            rows, faces = split_rim(rows, faces, height)
-        clear_stock_hair(rows[:, :3], transform["rim_z"])
+    groups = list(components(pos, faces))
+    if part.id == "047":
+        join_braid(pos, groups, transform)
+    outer = outer_locks(pos, groups, transform)
+    rows = np.column_stack((pos, normals, uv, outer))
     rows, faces = split_rim(rows, faces, transform["tuck_y"])
     used, remap = np.unique(faces.ravel(), return_inverse=True)
     faces = remap.reshape(-1, 3)
-    pos, normals, uv = np.split(rows[used], [3, 6], axis=1)
+    pos, normals, uv, outer = np.split(rows[used], [3, 6, 8], axis=1)
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-8)
+    tuck(pos, transform, outer.ravel().astype(bool))
 
-    def mesh(slot, points, shading, order):
-        points = tuck(points, transform)
-        if not stock_fit:
-            points = outside_skin(points)
-        return MeshData(slot, points, shading, [(255,) * 4], uv,
-                        [(i, i, 0, i) for i in order.ravel().tolist()])
-
-    # EDIT cross products point out. GX faces are clockwise. Expand radially
-    # rather than along split normals so coincident UV seams stay together.
-    meshes = [mesh(0, pos.copy(), normals, faces[:, ::-1])]
-    if outline:
-        direction = pos - [0, transform["tuck_y"], transform["rim_z"]]
-        direction /= np.maximum(np.linalg.norm(direction, axis=1, keepdims=True), 1e-8)
-        hull = pos + transform["outline"] * direction
-        meshes.append(mesh(1, hull, -normals, faces))
-    return meshes
+    # GX fronts are clockwise. The EDIT locks are open surfaces, so an
+    # inverted outline would expose solid black backs through the fringe.
+    corners = [(i, i, 0, i) for i in faces[:, ::-1].ravel().tolist()]
+    return [MeshData(0, pos, normals, [(255,) * 4], uv, corners)]
 
 
 def write_model(name, meshes, pixels, colours, texmap, materials):
@@ -287,10 +269,9 @@ def build(models, maps, transform, style, met, lod, colour=7, colour2=None):
     image, _ = parts.colour(part, maps)
     if style == 1 and lod == "long":
         transform = dict(transform, tuck_y=1.27)
-    # The open side locks of 001 expose the inside of a reversed black hull.
-    meshes = geometry(part, models, transform, lod != "long" and style != 1)
+    meshes = geometry(part, models, transform)
     _, cap = head("up", False)
-    mats = [cap.materials[i].raw for i in (0, 4)][:len(meshes)]
+    mats = [cap.materials[0].raw]
     name = f"pM_{lod[0].upper()}_hair_{style:03d}" + ("_met" if met else "")
     stock = (PACKS / "PWM_mdl_main_Parts.pack").read_bytes()
     primary = hair_tint(stock, colour)
@@ -422,7 +403,7 @@ def main():
         if args.command == "fit":
             report = json.dumps(transform, indent=2) + "\n"
             print("Scale by face X span, align chin minima and Z midpoints, preserve X symmetry.")
-            print("Up cap meshes 0 and 2 give the face and rim. Style 001 uses a single layer and a lower tuck for Long.")
+            print("Up cap meshes 0 and 2 give the face and rim. Long 001 uses a lower tuck.")
             print(report)
             output(parts.OUT / "fit.json", ".json").write_text(report, encoding="ascii")
             return

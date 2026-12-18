@@ -64,14 +64,47 @@ class HairTests(unittest.TestCase):
         self.assertEqual(depth[0, 1], 5)
         np.testing.assert_array_equal(canvas[0, 1], [0, 80, 120])
 
-    def test_stock_clearance(self):
-        points = np.array([[0., -1, -3], [0, 0.1, -3], [2, 1.17, -3], [0, 1, -5]])
-        before = points.copy()
-        hair.clear_stock_hair(points, 0.05)
-        np.testing.assert_array_equal(points[[0, 3]], before[[0, 3]])
-        np.testing.assert_array_equal(points[:, 1], before[:, 1])
-        reach = ((points[1:3, ::2] - [0, 0.05]) @ hair.PLANES).max(1)
-        np.testing.assert_allclose(reach, 4.09)
+    def lock(self, points, style="047"):
+        positions = np.array(points, dtype=float)
+        attrs = np.array([[0., 0, 1, 0, 0, 0], [0, 0, 1, 0, 1, 0], [0, 0, 1, 0, 0, 1]])
+        part = hair.parts.Model("lock", "hair", "0", style, "high", positions,
+                                np.arange(3), [slice(0, 3)], hair.bounds(positions), attrs)
+        fit = dict(scale=1, translation=[0, 0, 0], tuck_y=1.32, rim_z=0,
+                   apothem=3.8, clearance=0.03)
+        return hair.geometry(part, {}, fit)
+
+    def test_open_lock_has_only_textured_front(self):
+        meshes = self.lock([[0, -1, -4], [1, -1, -4], [0, 0, -4]], "021")
+        self.assertEqual([m.material for m in meshes], [0])
+        self.assertEqual([c[0] for c in meshes[0].corners], [2, 1, 0])
+        np.testing.assert_array_equal(meshes[0].uvs, [[0, 0], [1, 0], [0, 1]])
+
+    def test_below_rim_preserves_tail_and_side_locks(self):
+        for style, points in [("047", [[0, 0.6, -8], [1, 0.2, -7], [0, -1, -6]]),
+                              ("001", [[0, 0.5, -3], [1, 0.5, -3], [0, 1, -3]])]:
+            with self.subTest(style=style):
+                np.testing.assert_allclose(self.lock(points, style)[0].positions, points)
+
+    def test_high_ponytail_does_not_fold_into_cap(self):
+        points = [[0, 3, -3.9], [1, 4, -7], [0, -1, -6]]
+        mesh = self.lock(points, "038")[0]
+        np.testing.assert_allclose(mesh.positions[1:3], points[1:3])
+
+    def test_braid_sections_touch_without_stretching(self):
+        # Three isolated triangles stand in for independently modelled beads.
+        bead = np.array([[0., -1, -3], [0, -1, -4], [0, -2, -3.5]])
+        points = np.vstack([bead - [0, 0, z] for z in (0, 1.06, 2.12)])
+        attrs = np.tile([1., 0, 0, 0, 0, 0], (9, 1))
+        part = hair.parts.Model("braid", "hair", "0", "047", "high", points,
+                                np.arange(9), [slice(i, i+3) for i in (6, 0, 3)],
+                                hair.bounds(points), attrs)
+        fit = dict(scale=1, translation=[0, 0, 0], tuck_y=1.32, rim_z=0,
+                   apothem=3.8, clearance=0.03)
+        sections = hair.geometry(part, {}, fit)[0].positions.reshape(3, 3, 3)
+        np.testing.assert_allclose(sections[0], bead)
+        for first, second in zip(sections, sections[1:]):
+            self.assertGreater(second[:, 2].max(), first[:, 2].min())
+            np.testing.assert_allclose(second - second[0], bead - bead[0])
 
     def test_bend(self):
         # Two triangles share a crossing edge. Its midpoint must be shared too.
