@@ -1553,6 +1553,22 @@ Investigación en `local/analysis/button-prompts/informe.md`; implementación en
 - **Fuera del elector** (siguen con el arte del juego): los dibujos de mandos del menú principal (`env_mainmenu`
   `0x12140`), Controller Setup (`env_controller`), las tablas propias de Success (`ScsButton.pack`), los glifos Ⓐ Ⓑ de
   las fuentes en textos corridos y los avisos de pantallas concretas (`env_game_remopawa`, `W_defense_shift_gc`).
+- **Recuadros de corredores (18 de diciembre de 2026):** el botón que tira a cada base, en el recuadro del corredor,
+  tampoco pasa por el elector. `fn_1_934EC` (`0x80608B40`) arma el HUD del partido y, para la base i (primera,
+  segunda, tercera), pone el icono con `fn_8001DFB8(nodo, 0x1F, lbl_1_data_9A08[0xC8 + tipo × 0xC + i × 4])`,
+  tipo = `fn_1_7EE24(0)` (el del canal 0). `lbl_1_data_9A08` está en `0x80D42A88`; la fila de GameCube (tipo 3,
+  `0x80D42B74`) lleva X, Y, B (`0x400A84C0`, `0x400A8478`, `0x400A8430`). El nativo `MLB_MatchHud_80608B40`
+  (`button_icons.cpp`, parche `wiicompiled-port-controls`) pone en esa fila los iconos del mando (SURF de PS2 o los
+  propios de Xbox) mientras corre la función y deja los del juego al terminar; B y X van por posición como en el
+  partido. En un partido real esa función no dibuja los recuadros de corredor (19 de diciembre, registro del juego
+  sin su línea).
+- **Recuadros de corredor al lanzar (19 de diciembre de 2026):** los pone `fn_1_B9BFC` (`0x8062F250`, llamada por
+  puntero). Para cada base, `{pack, id} = tabla + tipo × 0xF0 + base × 0x50 + (fn_1_79B98(canal) ? 0x20 : 0x10)`,
+  con `tabla` = `lbl_1_data_FCE0` (`0x80D48D60`) o `lbl_1_data_F920` (`0x80D489A0`) según una marca del partido y
+  `tipo` = `fn_1_7EE24` del canal que defiende (el mismo cálculo que FIELDING SHIFT). La fila de GameCube usa sus
+  propios botones redondos grandes: X, Y, B = `0x400A8748`, `0x400A8790`, `0x400A87D8` (variante `+0x20`:
+  `0x400A8820`, `0x400A8868`, `0x400A88B0`). El nativo `MLB_RunnerBoxes_8062F250` pone ahí `{0x1F, icono del mando}`
+  mientras corre la función.
 
 ### Bases por posición y dibujos de mando (15 de diciembre de 2026)
 

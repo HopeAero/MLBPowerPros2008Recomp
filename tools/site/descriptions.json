@@ -1,4 +1,6 @@
 {
+  "fn_1_934EC": {"area": "match", "es": "Arma el marcador del partido, con el botón que tira a cada base.", "en": "Builds the match HUD, including the button that throws to each base."},
+  "fn_1_B9BFC": {"area": "match", "es": "Pone en los recuadros de corredor el botón para tirar a cada base mientras se lanza.", "en": "Sets the button to throw to each base in the runner boxes while pitching."},
   "fn_8001A7B0": {"area": "ui", "es": "Pone la posición (x, y) de un nodo de pantalla.", "en": "Sets a screen node's position (x, y)."},
   "fn_8001ABA0": {"area": "ui", "es": "Pone la escala de un nodo de pantalla.", "en": "Sets a screen node's scale."},
   "fn_8001D098": {"area": "ui", "es": "Constructor de la clase sprite (0x110 bytes).", "en": "Sprite class constructor (0x110 bytes)."},

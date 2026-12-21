@@ -709,10 +709,10 @@ index 056c4fc..2dcdf8f 100644
          for (uint32_t i = 0; i < PAD_CHANMAX; ++i) {
 diff --git a/runtime/src/hle/mlb/button_icons.cpp b/runtime/src/hle/mlb/button_icons.cpp
 new file mode 100644
-index 0000000..de7327a
+index 0000000..979ace8
 --- /dev/null
 +++ b/runtime/src/hle/mlb/button_icons.cpp
-@@ -0,0 +1,672 @@
+@@ -0,0 +1,814 @@
 +// MLB Power Pros 2008 (RL8E54): the game's button prompts with the player's controller ([ui] button_icons;
 +// include/button_icons.h has the decisions and the RE). One native on the icon chooser 0x805D4DE0
 +// (button, controller type, alt), which all the game's prompts go through (0x805D4D90 with 45 callers,
@@ -824,10 +824,11 @@ index 0000000..de7327a
 +// aurora's default B (east) / X (west), no second binding nor input expression on them, in a match, with
 +// [controller] context_face_buttons on. "Default" is read from the live bindings, so a player who bound B or X
 +// (in the launcher, CONTROLS, Config.toml or a .controller file) keeps them as set in menus and matches alike.
-+bool FacesSwapped(uint32_t port) {
++// assumeMatch: as in a match whatever the scene now (a match HUD built while the match is still loading).
++bool FacesSwapped(uint32_t port, bool assumeMatch = false) {
 +    aurora::pad::FaceContext c;
 +    c.enabled = RuntimeConfigFile::ContextFaceButtons(true);
-+    if (!c.enabled || port >= PAD_CHANMAX || !MatchSceneNow()) return false;
++    if (!c.enabled || port >= PAD_CHANMAX || !(assumeMatch || MatchSceneNow())) return false;
 +    c.inMatch = true;
 +    const s32 index = PADGetIndexForPort(port);
 +    if (index < 0 || PADIsGCAdapter(port)) return false;
@@ -861,7 +862,7 @@ index 0000000..de7327a
 +    std::array<Mapping, PAD_BUTTON_COUNT> mappings{};
 +    Port port;
 +};
-+void ReadBindings(uint32_t channel, bool havePad, PortBindings& out) {
++void ReadBindings(uint32_t channel, bool havePad, PortBindings& out, bool assumeMatch = false) {
 +    if (havePad) {
 +        u32 count = 0;
 +        const PADButtonMapping* m = PADGetButtonMappings(channel, &count);
@@ -871,7 +872,7 @@ index 0000000..de7327a
 +            out.port.mappings = out.mappings.data();
 +            out.port.count = n;
 +            // In a match the default B / X go by position (FacesSwapped): the prompts show what the buttons do now.
-+            if (FacesSwapped(channel)) SwapFaceMappings(out.mappings.data(), n);
++            if (FacesSwapped(channel, assumeMatch)) SwapFaceMappings(out.mappings.data(), n);
 +        }
 +        u32 axes = 0;
 +        const PADAxisMapping* a = PADGetAxisMappings(channel, &axes);
@@ -1259,6 +1260,109 @@ index 0000000..de7327a
 +    PatchTo(g_shiftPatch, surf, kShiftBlock);
 +}
 +
++// The runner boxes of a match (each base's box shows the button that throws there). fn_1_934EC (0x80608B40)
++// builds the match HUD and gives base i (first, second, third) its icon with
++// fn_8001DFB8(node, 0x1F, lbl_1_data_9A08[0xC8 + type * 0xC + i * 4]), type = fn_1_7EE24(0) (channel 0's
++// controller type, 0x805F4478), straight from its table and not through the chooser. The GameCube row (type 3)
++// holds X, Y, B (0x400A84C0, 0x400A8478, 0x400A8430). While the HUD is built that row holds the player's icons
++// (a PS2 SURF id or our Xbox SURF, which the resolver lets through as the chooser's); the game's are put back
++// after. B / X by position as in the match (FacesSwapped): the HUD is built while the match loads.
++constexpr uint32_t kBaseIconsGc = 0x80D42A88u + 0xC8 + 3 * 0xC;  // lbl_1_data_9A08, the GameCube row
++constexpr std::array<Gc, 3> kBaseButtons{Gc::X, Gc::Y, Gc::B};
++std::array<uint32_t, kBaseButtons.size()> g_baseSaved{};
++bool g_basePatched = false;
++void FinishBases() {
++    if (!g_basePatched) return;
++    for (size_t i = 0; i < g_baseSaved.size(); ++i) Memory::Write32(kBaseIconsGc + static_cast<uint32_t>(i) * 4, g_baseSaved[i]);
++    g_basePatched = false;
++}
++void PrepareBases(CpuContext* ctx) {
++    FinishBases();
++    const Setting setting = ParseSetting(RuntimeConfigFile::ButtonIcons("auto"));
++    if (setting == Setting::Wii || !Memory::Contains(kBaseIconsGc, static_cast<uint32_t>(4 * kBaseButtons.size()))) return;
++    if (Call<0x805F4478u>(ctx, {0}) != 3) return;  // the game's own choice: channel 0
++    const Pad pad = PadOf(0);
++    const Family family = Decide(setting, pad);
++    if (family == Family::Original) return;
++    PortBindings bindings;
++    ReadBindings(0, pad != Pad::None, bindings, true);
++    std::array<uint32_t, kBaseButtons.size()> icons{};
++    for (size_t i = 0; i < kBaseButtons.size(); ++i) {
++        const Cell cell = CellFor(kBaseButtons[i], bindings.port);
++        if (cell == Cell::None) return;  // a control without an icon: the game's boxes
++        icons[i] = family == Family::PlayStation ? Ps2SurfOf(cell) : XboxSurf(ctx, cell);
++        if (!icons[i]) return;
++    }
++    for (size_t i = 0; i < icons.size(); ++i) {
++        const uint32_t at = kBaseIconsGc + static_cast<uint32_t>(i) * 4;
++        g_baseSaved[i] = Memory::Read32(at);
++        Memory::Write32(at, icons[i]);
++    }
++    g_basePatched = true;
++    std::fprintf(stderr, "[ui] button icons: match HUD bases with %s icons\n", FamilyName(family));
++}
++
++// The runner boxes shown while pitching (the runner's picture, name and the button that throws to his base).
++// fn_1_B9BFC (0x8062F250, reached through a pointer) gives base i its icon with fn_8001DFB8(node, pack, id),
++// {pack, id} = table + type * 0xF0 + i * 0x50 + (fn_1_79B98(channel) ? 0x20 : 0x10), table lbl_1_data_FCE0 or
++// lbl_1_data_F920 (by a match flag), type = fn_1_7EE24 of the defending channel (as FIELDING SHIFT). The GameCube
++// rows (type 3) name their own big round X, Y, B (0x400A8748 / 8790 / 87D8 and 8820 / 8868 / 88B0), not the
++// chooser's. While the function runs those six pairs per table hold {0x1F, the player's icon}; then the game's.
++constexpr std::array<uint32_t, 2> kRunnerTables{0x80D489A0u, 0x80D48D60u};  // lbl_1_data_F920, lbl_1_data_FCE0
++constexpr uint32_t kRunnerGcRow = 3 * 0xF0, kRunnerBaseStride = 0x50;
++constexpr std::array<uint32_t, 2> kRunnerEntries{0x10, 0x20};
++constexpr size_t kRunnerPairs = kRunnerTables.size() * kBaseButtons.size() * kRunnerEntries.size();
++std::array<std::array<uint32_t, 2>, kRunnerPairs> g_runnerSaved{};
++bool g_runnerPatched = false;
++uint32_t RunnerPair(size_t index) {
++    const size_t entry = index % kRunnerEntries.size(), base = index / kRunnerEntries.size() % kBaseButtons.size();
++    const size_t table = index / (kRunnerEntries.size() * kBaseButtons.size());
++    return kRunnerTables[table] + kRunnerGcRow + static_cast<uint32_t>(base) * kRunnerBaseStride + kRunnerEntries[entry];
++}
++void FinishRunners() {
++    if (!g_runnerPatched) return;
++    for (size_t i = 0; i < kRunnerPairs; ++i) {
++        Memory::Write32(RunnerPair(i), g_runnerSaved[i][0]);
++        Memory::Write32(RunnerPair(i) + 4, g_runnerSaved[i][1]);
++    }
++    g_runnerPatched = false;
++}
++void PrepareRunners(CpuContext* ctx) {
++    FinishRunners();
++    const Setting setting = ParseSetting(RuntimeConfigFile::ButtonIcons("auto"));
++    if (setting == Setting::Wii) return;
++    for (const uint32_t table : kRunnerTables)
++        if (!Memory::Contains(table + kRunnerGcRow, 3 * kRunnerBaseStride)) return;
++    const uint32_t sides = Memory::Read32(kMatchSides);
++    if (!Memory::Contains(sides, 4)) return;
++    const uint32_t channel = (static_cast<uint32_t>(Memory::Read8(sides + 3) ^ Memory::Read8(sides + 2)) ^ 1u) & 0xFFu;
++    if (channel >= 4 || Call<0x805F4478u>(ctx, {channel}) != 3) return;
++    const Pad pad = PadOf(channel);
++    const Family family = Decide(setting, pad);
++    if (family == Family::Original) return;
++    PortBindings bindings;
++    ReadBindings(channel, pad != Pad::None, bindings, true);
++    std::array<uint32_t, kBaseButtons.size()> icons{};
++    for (size_t i = 0; i < kBaseButtons.size(); ++i) {
++        const Cell cell = CellFor(kBaseButtons[i], bindings.port);
++        if (cell == Cell::None) return;  // a control without an icon: the game's boxes
++        icons[i] = family == Family::PlayStation ? Ps2SurfOf(cell) : XboxSurf(ctx, cell);
++        if (!icons[i]) return;
++    }
++    for (size_t i = 0; i < kRunnerPairs; ++i) {
++        const uint32_t at = RunnerPair(i);
++        g_runnerSaved[i] = {Memory::Read32(at), Memory::Read32(at + 4)};
++        Memory::Write32(at, kPack);
++        Memory::Write32(at + 4, icons[i / kRunnerEntries.size() % kBaseButtons.size()]);
++    }
++    g_runnerPatched = true;
++    static Family logged = Family::Original;
++    if (logged != family) {
++        logged = family;
++        std::fprintf(stderr, "[ui] button icons: runner boxes with %s icons (player %u)\n", FamilyName(family), channel + 1);
++    }
++}
++
 +// ------------------------------------------------------------------ the chooser
 +
 +// The icon for a logical button on a GameCube pad, or 0 for the game's own.
@@ -1292,6 +1396,10 @@ index 0000000..de7327a
 +void PrepareNoticePicture(CpuContext* ctx, uint32_t notice) { PrepareNotice(ctx, notice); }
 +void FinishNoticePicture() { Unpatch(g_noticePatch); }
 +void PrepareShiftPicture(CpuContext* ctx) { PrepareShift(ctx); }
++void PrepareBaseIcons(CpuContext* ctx) { PrepareBases(ctx); }
++void FinishBaseIcons() { FinishBases(); }
++void PrepareRunnerIcons(CpuContext* ctx) { PrepareRunners(ctx); }
++void FinishRunnerIcons() { FinishRunners(); }
 +
 +uint32_t ReserveGuestMemory(uint32_t low, uint32_t high) {
 +    g_arena = 0;
@@ -1384,6 +1492,40 @@ index 0000000..de7327a
 +    func_8060C5B4(ctx);
 +}
 +REGISTER_NATIVE_FUNCTION_AS(0x8060C5B4, MLB_FieldingShift_8060C5B4, "MLB_FieldingShift_8060C5B4");
++
++// 0x80608B40 (fn_1_934EC): builds a match's HUD (r3), the runner boxes with their throw buttons among it. The
++// GameCube row of its icon table holds the player's icons only while it runs (PrepareBases).
++extern "C" void func_80608B40(CpuContext*);
++extern "C" void MLB_MatchHud_80608B40(CpuContext* ctx) {
++    uint32_t args[8];
++    for (int i = 0; i < 8; ++i) args[i] = ctx->gpr[3 + i];
++    const uint32_t lr = ctx->lr;
++    button_icons::PrepareBaseIcons(ctx);
++    for (int i = 0; i < 8; ++i) ctx->gpr[3 + i] = args[i];
++    ctx->lr = lr;
++    func_80608B40(ctx);
++    const uint32_t r3 = ctx->gpr[3];
++    button_icons::FinishBaseIcons();
++    ctx->gpr[3] = r3;
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80608B40, MLB_MatchHud_80608B40, "MLB_MatchHud_80608B40");
++
++// 0x8062F250 (fn_1_B9BFC): sets the throw button of each runner box (r3 the boxes' owner). The GameCube rows of its
++// two icon tables hold the player's icons only while it runs (PrepareRunners).
++extern "C" void func_8062F250(CpuContext*);
++extern "C" void MLB_RunnerBoxes_8062F250(CpuContext* ctx) {
++    uint32_t args[8];
++    for (int i = 0; i < 8; ++i) args[i] = ctx->gpr[3 + i];
++    const uint32_t lr = ctx->lr;
++    button_icons::PrepareRunnerIcons(ctx);
++    for (int i = 0; i < 8; ++i) ctx->gpr[3 + i] = args[i];
++    ctx->lr = lr;
++    func_8062F250(ctx);
++    const uint32_t r3 = ctx->gpr[3];
++    button_icons::FinishRunnerIcons();
++    ctx->gpr[3] = r3;
++}
++REGISTER_NATIVE_FUNCTION_AS(0x8062F250, MLB_RunnerBoxes_8062F250, "MLB_RunnerBoxes_8062F250");
 +#endif
 diff --git a/runtime/src/launcher_controls.cpp b/runtime/src/launcher_controls.cpp
 index 5f029c0..d99f212 100644
