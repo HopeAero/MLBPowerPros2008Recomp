@@ -1,0 +1,2024 @@
+diff --git a/aurora-main/include/dolphin/pad.h b/aurora-main/include/dolphin/pad.h
+index 4478af9..f7f5135 100644
+--- a/aurora-main/include/dolphin/pad.h
++++ b/aurora-main/include/dolphin/pad.h
+@@ -215,6 +215,9 @@ PADButtonMapping* PADGetAltButtonMappings(u32 port, u32* buttonCount);
+ void PADSetAxisMapping(u32 port, PADAxisMapping mapping);
+ void PADSetAllAxisMappings(u32 port, PADAxisMapping axes[PAD_AXIS_COUNT]);
+ PADAxisMapping* PADGetAxisMappings(u32 port, u32* axisCount);
++/* The plain button a direction read from an axis also takes ("RS Left + L1", dolphin/pad_combo.hpp), or -1 (none,
++ * or that button is bound to a GameCube button). */
++s32 PADGetAxisComboButton(u32 port, PADAxis axis);
+ void PADSerializeMappings();
+ 
+ BOOL PADSetKeyButtonBinding(u32 port, PADKeyButtonBinding binding);
+diff --git a/aurora-main/include/dolphin/pad_combo.hpp b/aurora-main/include/dolphin/pad_combo.hpp
+new file mode 100644
+index 0000000..363ad69
+--- /dev/null
++++ b/aurora-main/include/dolphin/pad_combo.hpp
+@@ -0,0 +1,94 @@
++#pragma once
++// A stick direction read from an SDL axis may also take one plain SDL button ("RS Left + L1"). The button sits in
++// PADAxisMapping::nativeButton, which a direction read from an axis always left at -1 before, so the controller
++// files keep their layout; pad.cpp reads the two together. Pure (no SDL), tested in
++// runtime/tests/port_settings_tests.cpp.
++//
++// The one combination made by default: on a modern pad, the C stick's left (the rosin bag; the GameCube pad's
++// yellow stick) is also L1 / LB, the PS2 version's button for it.
++//
++// Also here: the bases by position that modern pads take in a match (SwapFacesNow below).
++#include <cstddef>
++#include <cstdint>
++
++namespace aurora::pad {
++
++// SDL3 values used here (checked against SDL's enums in pad.cpp).
++inline constexpr int kSdlTypeStandard = 1, kSdlTypePs5 = 6;  // STANDARD, XBOX360, XBOXONE, PS3, PS4, PS5
++inline constexpr int kSdlRightX = 2;
++inline constexpr std::int32_t kSdlLeftShoulder = 9;
++inline constexpr std::uint32_t kSdlEast = 1, kSdlWest = 2;  // SDL_GAMEPAD_BUTTON_EAST / _WEST
++inline constexpr std::uint32_t kNintendoVendor = 0x057E;
++inline constexpr int kAxisSignNegative = -1;
++
++// nativeButton of a direction the player set to an axis on its own: it never takes the default's button. (-1,
++// what older files hold, means no button chosen: a C stick left still at the stock axis takes the default's.)
++inline constexpr std::int32_t kAxisAlone = -2;
++
++// The pads whose C stick left also takes L1 / LB by default: PlayStation, Xbox and generic SDL gamepads. Anything
++// by Nintendo (GameCube adapter, NSO GameCube, Switch pads, Wii U Pro, Wii Remotes) or of another type keeps its
++// original layout.
++constexpr bool TakesShoulderForCLeft(int sdlType, std::uint32_t vendor) {
++    return vendor != kNintendoVendor && sdlType >= kSdlTypeStandard && sdlType <= kSdlTypePs5;
++}
++
++// C stick left as it comes: the right stick's left, no button chosen.
++constexpr bool IsStockCLeft(int nativeAxis, int sign, std::int32_t nativeButton) {
++    return nativeAxis == kSdlRightX && sign == kAxisSignNegative && nativeButton == -1;
++}
++
++// The button C stick left gets by default on this pad (with its stock axis), or -1 to leave the mapping as is.
++constexpr std::int32_t DefaultCLeftButton(int sdlType, std::uint32_t vendor, int nativeAxis, int sign,
++                                          std::int32_t nativeButton) {
++    return TakesShoulderForCLeft(sdlType, vendor) && IsStockCLeft(nativeAxis, sign, nativeButton) ? kSdlLeftShoulder
++                                                                                                    : -1;
++}
++
++// The button a direction adds to its axis, or -1: a plain SDL button (below buttonCount) beside an axis, and not
++// also bound to a GameCube button (bound: the port's button bindings, primary and secondary), so one press never
++// does two things. A player who gives L1 to a button frees it from the C stick.
++constexpr std::int32_t ComboButton(int nativeAxis, std::int32_t nativeButton, int buttonCount,
++                                   const std::uint32_t* bound, std::size_t n) {
++    if (nativeAxis < 0 || nativeButton < 0 || nativeButton >= buttonCount) return -1;
++    for (std::size_t i = 0; i < n; ++i)
++        if (bound[i] == static_cast<std::uint32_t>(nativeButton)) return -1;
++    return nativeButton;
++}
++
++// ---- Bases by position in a match ----------------------------------------------------------------------------
++// The game reads the GameCube pad's face buttons by where they sit: in a match X (right) throws to 1st base, B
++// (left) to 3rd, Y (top) to 2nd. Modern pads keep aurora's menu layout everywhere else (south A accepts, east B
++// cancels, west X, north Y: Circle / B goes back); during a match the runtime swaps B and X on them, so east is X
++// (1st base) and west B (3rd base), as the NSO GameCube pad's table. Only with that default pair: a player who
++// bound B or X (primary or secondary, or with an input expression) keeps them as set in both places. Nintendo
++// pads, GameCube adapters and Wii Remotes keep theirs. [controller] context_face_buttons = false turns it off.
++constexpr bool TakesPositionalFaceButtons(int sdlType, std::uint32_t vendor) { return TakesShoulderForCLeft(sdlType, vendor); }
++
++// B on east and X on west, no second binding on either: aurora's default for modern pads.
++inline constexpr std::uint32_t kNoSecondButton = 0xFFFFFFFFu;  // PAD_NATIVE_BUTTON_INVALID
++constexpr bool IsDefaultFacePair(std::uint32_t bNative, std::uint32_t xNative, std::uint32_t bAlt, std::uint32_t xAlt) {
++    return bNative == kSdlEast && xNative == kSdlWest && bAlt == kNoSecondButton && xAlt == kNoSecondButton;
++}
++
++struct FaceContext {
++    bool enabled = true;  // [controller] context_face_buttons
++    bool inMatch = false;
++    int sdlType = 0;
++    std::uint32_t vendor = 0;
++    std::uint32_t bNative = 0, xNative = 0, bAlt = kNoSecondButton, xAlt = kNoSecondButton;
++    bool expression = false;  // an input expression drives B or X
++};
++
++// Whether this port's B and X swap now (in a match, on a modern pad with the default pair).
++constexpr bool SwapFacesNow(const FaceContext& c) {
++    return c.enabled && c.inMatch && !c.expression && TakesPositionalFaceButtons(c.sdlType, c.vendor) &&
++           IsDefaultFacePair(c.bNative, c.xNative, c.bAlt, c.xAlt);
++}
++
++// GameCube B (0x0200) and X (0x0400) bits exchanged.
++constexpr std::uint16_t SwapBX(std::uint16_t buttons) {
++    const std::uint16_t b = buttons & 0x0200u, x = buttons & 0x0400u;
++    return static_cast<std::uint16_t>((buttons & ~0x0600u) | (b << 1) | (x >> 1));
++}
++
++}  // namespace aurora::pad
+diff --git a/aurora-main/lib/dolphin/pad/pad.cpp b/aurora-main/lib/dolphin/pad/pad.cpp
+index f2fc02b..96eb154 100644
+--- a/aurora-main/lib/dolphin/pad/pad.cpp
++++ b/aurora-main/lib/dolphin/pad/pad.cpp
+@@ -3,6 +3,7 @@
+ #include "../../internal.hpp"
+ #include <dolphin/pad.h>
+ #include <dolphin/stick_response.hpp>
++#include <dolphin/pad_combo.hpp>
+ #include <fstream>
+ #include <dolphin/si.h>
+ #include <SDL3/SDL_mouse.h>
+@@ -471,6 +472,38 @@ static void reset_alt_button_mapping(aurora::input::GameController* controller)
+   }
+ }
+ 
++static_assert(aurora::pad::kSdlTypeStandard == SDL_GAMEPAD_TYPE_STANDARD && aurora::pad::kSdlTypePs5 == SDL_GAMEPAD_TYPE_PS5 &&
++              SDL_GAMEPAD_TYPE_XBOX360 > SDL_GAMEPAD_TYPE_STANDARD && SDL_GAMEPAD_TYPE_PS5 < SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO);
++static_assert(aurora::pad::kSdlRightX == SDL_GAMEPAD_AXIS_RIGHTX &&
++              aurora::pad::kSdlLeftShoulder == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER &&
++              aurora::pad::kAxisSignNegative == AXIS_SIGN_NEGATIVE);
++static_assert(aurora::pad::kSdlEast == SDL_GAMEPAD_BUTTON_EAST && aurora::pad::kSdlWest == SDL_GAMEPAD_BUTTON_WEST);
++
++// The button a direction adds to its axis on this controller (dolphin/pad_combo.hpp), or -1.
++static s32 combo_button(const aurora::input::GameController* controller, const PADAxisMapping& mapping) {
++  std::array<uint32_t, PAD_BUTTON_COUNT * 2> bound{};
++  for (size_t i = 0; i < PAD_BUTTON_COUNT; ++i) {
++    bound[i] = controller->m_buttonMapping[i].nativeButton;
++    bound[PAD_BUTTON_COUNT + i] = controller->m_altButtonMapping[i].nativeButton;
++  }
++  return aurora::pad::ComboButton(mapping.nativeAxis.nativeAxis, mapping.nativeButton, SDL_GAMEPAD_BUTTON_COUNT,
++                                  bound.data(), bound.size());
++}
++
++// Modern pads: C stick left also from L1 / LB (the PS2 version's rosin bag) while it is the stock right stick left.
++static void apply_default_axis_combos(aurora::input::GameController* controller) {
++  PADAxisMapping& left = controller->m_axisMapping[PAD_AXIS_RIGHT_X_NEG];
++  if (left.padAxis != PAD_AXIS_RIGHT_X_NEG) {
++    return;
++  }
++  const s32 button = aurora::pad::DefaultCLeftButton(SDL_GetGamepadType(controller->m_controller), controller->m_vid,
++                                                     left.nativeAxis.nativeAxis, left.nativeAxis.sign,
++                                                     left.nativeButton);
++  if (button >= 0) {
++    left.nativeButton = button;
++  }
++}
++
+ // SDL's hidapi Wii driver names the pad "Nintendo Wii U Pro Controller"; the
+ // other names it produces are Wii Remotes, which the game reads through KPAD
+ // and which therefore never take a GameCube mapping.
+@@ -577,6 +610,7 @@ void __PADLoadMapping(aurora::input::GameController* controller) /*  NOLINT(*-re
+   if (!controller->m_mappingLoaded) {
+     __PADSetDefaultMapping(controller);
+     controller->m_axisMapping = g_defaultAxes;
++    apply_default_axis_combos(controller);
+   }
+ 
+   controller->m_mappingLoaded = true;
+@@ -645,6 +679,9 @@ void __PADLoadMapping(aurora::input::GameController* controller) /*  NOLINT(*-re
+                             playerIndex);
+     controller->m_axisMapping = g_defaultAxes;
+   }
++  // A C stick left saved as the stock axis (no button chosen, as in every file before L1 joined it) takes the new
++  // default; one the player set to the axis on its own holds aurora::pad::kAxisAlone and stays.
++  apply_default_axis_combos(controller);
+ 
+   bool buttonCorrupt = false;
+   for (uint32_t i = 0; i < PAD_BUTTON_COUNT; ++i) {
+@@ -676,6 +713,11 @@ static Sint16 _get_axis_value(const aurora::input::GameController* controller, /
+   }
+ 
+   if (iter->nativeAxis.nativeAxis != -1) {
++    // A button beside the axis (dolphin/pad_combo.hpp) gives the full direction.
++    if (const s32 combo = combo_button(controller, *iter);
++        combo >= 0 && SDL_GetGamepadButton(controller->m_controller, static_cast<SDL_GamepadButton>(combo))) {
++      return SDL_JOYSTICK_AXIS_MAX;
++    }
+     const auto [nativeAxis, sign] = iter->nativeAxis;
+     const auto value = SDL_GetGamepadAxis(controller->m_controller, static_cast<SDL_GamepadAxis>(nativeAxis));
+     if (sign == AXIS_SIGN_POSITIVE) {
+@@ -1269,6 +1311,20 @@ void PADSetAllAxisMappings(const u32 port, const PADAxisMapping axes[PAD_AXIS_CO
+   }
+ }
+ 
++s32 PADGetAxisComboButton(const u32 port, const PADAxis axis) {
++  auto* controller = aurora::input::get_controller_for_player(port);
++  if (controller == nullptr || axis >= PAD_AXIS_COUNT) {
++    return -1;
++  }
++  EnsureMappingLoaded(controller);
++  for (const auto& mapping : controller->m_axisMapping) {
++    if (mapping.padAxis == axis) {
++      return combo_button(controller, mapping);
++    }
++  }
++  return -1;
++}
++
+ PADAxisMapping* PADGetAxisMappings(const u32 port, u32* axisCount) {
+   auto* controller = aurora::input::get_controller_for_player(port);
+   if (controller == nullptr) {
+@@ -1670,6 +1726,7 @@ void PADRestoreDefaultMapping(const u32 port) {
+   }
+   __PADSetDefaultMapping(controller);
+   controller->m_axisMapping = g_defaultAxes;
++  apply_default_axis_combos(controller);
+ }
+ 
+ void PADBlockInput(const bool block) {
+diff --git a/runtime/include/button_icons.h b/runtime/include/button_icons.h
+new file mode 100644
+index 0000000..fb602ff
+--- /dev/null
++++ b/runtime/include/button_icons.h
+@@ -0,0 +1,356 @@
++#pragma once
++// The game's button prompts with the player's controller ([ui] button_icons; hle/mlb/button_icons.cpp). This
++// header is the pure part (no guest memory, SDL or aurora), tested in tests/port_settings_tests.cpp.
++//
++// The game picks every prompt icon in one function, 0x805D4DE0 (button, controller type, alt): a logical button
++// 0..22 and the type byte of the player's channel give a SURF id of env_common.pack (0x1F) from the table
++// 0x80D3F648 (4 x 23). A PC controller is a GameCube pad to the game (type 3). With PlayStation or Xbox icons the
++// native follows: logical button -> GameCube control (the type-3 column) -> the host input the player bound it
++// to (aurora's mappings) -> a cell of the PS2 icon atlas still on the disc (env_common 0xA2EE0, 26 SURFs) ->
++// for PlayStation that SURF, for Xbox our own SURF of the same cell (tools/button_icons.py). Anything without
++// an icon in the family (a key, an expression, a disabled control) keeps the game's icon.
++
++#include <array>
++#include <cstdint>
++#include <string_view>
++
++namespace button_icons {
++
++// [ui] button_icons.
++enum class Setting { Auto, PlayStation, Xbox, Wii };
++inline constexpr std::array<const char*, 4> kSettingNames{"auto", "playstation", "xbox", "wii"};
++inline Setting ParseSetting(std::string_view value) {
++    for (size_t i = 0; i < kSettingNames.size(); ++i)
++        if (value == kSettingNames[i]) return static_cast<Setting>(i);
++    return Setting::Auto;
++}
++inline int SettingIndex(std::string_view value) { return static_cast<int>(ParseSetting(value)); }
++
++// What drives the player's port. SDL's gamepad types (SDL3 SDL_GamepadType; checked in button_icons.cpp).
++enum class Pad { None, PlayStation, Xbox, Nintendo, Other };
++namespace sdl_type {
++inline constexpr int kUnknown = 0, kStandard = 1, kXbox360 = 2, kXboxOne = 3, kPs3 = 4, kPs4 = 5, kPs5 = 6,
++                     kSwitchPro = 7, kJoyConLeft = 8, kJoyConRight = 9, kJoyConPair = 10, kGameCube = 11;
++}
++inline Pad PadOfSdlType(int type) {
++    using namespace sdl_type;
++    switch (type) {
++    case kPs3: case kPs4: case kPs5: return Pad::PlayStation;
++    case kXbox360: case kXboxOne: case kStandard: return Pad::Xbox;  // a generic pad is laid out like an Xbox one
++    case kSwitchPro: case kJoyConLeft: case kJoyConRight: case kJoyConPair: case kGameCube: return Pad::Nintendo;
++    default: return Pad::Other;
++    }
++}
++
++// The icons shown: the game's own, PS2's or ours. Auto follows the pad; with a Nintendo pad, a keyboard or no
++// pad the game's stay. A forced family shows its icons also without a pad (the default pad bindings).
++enum class Family { Original, PlayStation, Xbox };
++inline Family Decide(Setting setting, Pad pad) {
++    switch (setting) {
++    case Setting::PlayStation: return Family::PlayStation;
++    case Setting::Xbox: return Family::Xbox;
++    case Setting::Wii: return Family::Original;
++    case Setting::Auto: break;
++    }
++    return pad == Pad::PlayStation ? Family::PlayStation : pad == Pad::Xbox ? Family::Xbox : Family::Original;
++}
++
++// ---- logical button -> GameCube control ---------------------------------------------------------------------
++
++enum class Gc : uint8_t { A, B, X, Y, Z, Start, L, R, Dpad, DpadLR, DpadUD, MainStick, CStick, None };
++// The type-3 column of 0x80D3F648 (Y2 / X2 at 8 / 9 are Y / X drawn wider; 14..16 the whole d-pad, left/right,
++// up/down; 18 the C stick).
++inline constexpr std::array<Gc, 23> kLogicalToGc{
++    Gc::A, Gc::B, Gc::Y, Gc::X, Gc::L, Gc::R, Gc::L, Gc::R, Gc::Y, Gc::X, Gc::L, Gc::R,
++    Gc::Z, Gc::Start, Gc::Dpad, Gc::DpadLR, Gc::DpadUD, Gc::MainStick, Gc::CStick, Gc::Z, Gc::L, Gc::R, Gc::Start};
++inline Gc GcOfLogical(uint32_t button) { return button < kLogicalToGc.size() ? kLogicalToGc[button] : Gc::None; }
++
++// ---- the bindings (aurora's PADButtonMapping / PADAxisMapping, as plain numbers) ---------------------------
++
++// GameCube buttons (PAD_BUTTON_* / PAD_TRIGGER_*), aurora's special binding values, SDL3 buttons and axes.
++namespace pad {
++inline constexpr uint16_t kLeft = 0x0001, kRight = 0x0002, kDown = 0x0004, kUp = 0x0008, kZ = 0x0010, kR = 0x0020,
++                          kL = 0x0040, kA = 0x0100, kB = 0x0200, kX = 0x0400, kY = 0x0800, kStart = 0x1000;
++inline constexpr uint32_t kNativeInvalid = 0xFFFFFFFFu;   // L / R: the analog trigger (the default)
++inline constexpr uint32_t kNativeDisabled = 0xFFFFFFFEu;
++inline constexpr bool IsAxisButton(uint32_t v) { return (v & 0xFFFF0000u) == 0x10000u; }
++inline constexpr uint32_t AxisOf(uint32_t v) { return v & 0x7Fu; }
++inline constexpr bool AxisNegative(uint32_t v) { return (v & 0x80u) != 0; }
++}  // namespace pad
++namespace sdl {
++inline constexpr uint32_t kSouth = 0, kEast = 1, kWest = 2, kNorth = 3, kBack = 4, kGuide = 5, kStart = 6,
++                          kLeftStick = 7, kRightStick = 8, kLeftShoulder = 9, kRightShoulder = 10, kDpadUp = 11,
++                          kDpadDown = 12, kDpadLeft = 13, kDpadRight = 14;
++inline constexpr int kLeftX = 0, kLeftY = 1, kRightX = 2, kRightY = 3, kLeftTrigger = 4, kRightTrigger = 5;
++}  // namespace sdl
++
++struct Mapping { uint32_t native; uint16_t padButton; };
++// aurora's g_defaultButtonsStandard: what a pad gets before the player binds anything.
++inline constexpr std::array<Mapping, 12> kDefaultMappings{{
++    {sdl::kSouth, pad::kA}, {sdl::kEast, pad::kB}, {sdl::kWest, pad::kX}, {sdl::kNorth, pad::kY},
++    {sdl::kStart, pad::kStart}, {sdl::kRightShoulder, pad::kZ}, {pad::kNativeInvalid, pad::kL},
++    {pad::kNativeInvalid, pad::kR}, {sdl::kDpadUp, pad::kUp}, {sdl::kDpadDown, pad::kDown},
++    {sdl::kDpadLeft, pad::kLeft}, {sdl::kDpadRight, pad::kRight}}};
++
++// ---- the cells: the PS2 atlas's SURFs in env_common's order, then ours ---------------------------------------
++
++enum class Cell : uint8_t {
++    L, L1, L2, R, R1, R2, Triangle, Circle, Square, Cross, Select, Start, L3, R3, Dpad, DpadLR, DpadUD,
++    DpadRight, DpadUp, DpadLeft, AnalogL, R1Small, StickRight, StickUp, StickLeft, Plus,
++    DpadDown, Guide, AnalogR,  // not in the PS2 atlas
++    None
++};
++inline constexpr int kCellCount = static_cast<int>(Cell::None);
++inline constexpr int kCellHeight = 25;
++// Each cell's width in the game's units (the PS2 SURF's quad; ours alike).
++inline constexpr std::array<uint8_t, kCellCount> kCellWidth{28, 28, 28, 28, 28, 28, 20, 20, 20, 20, 36, 33, 19, 19, 20,
++                                                            20, 20, 20, 20, 20, 19, 22, 20, 20, 20, 11, 20, 20, 19};
++// The PS2 SURF of each cell in pack 0x1F (0x40000000 + its offset in env_common.pack), 0 where PS2 has none
++// (the right stick takes R3's).
++inline constexpr std::array<uint32_t, kCellCount> kPs2Surf{
++    0x400A271Cu, 0x400A2764u, 0x400A27ACu, 0x400A27F4u, 0x400A283Cu, 0x400A2884u, 0x400A28CCu, 0x400A2914u,
++    0x400A295Cu, 0x400A29A4u, 0x400A29ECu, 0x400A2A34u, 0x400A2A7Cu, 0x400A2AC4u, 0x400A2B0Cu, 0x400A2B54u,
++    0x400A2B9Cu, 0x400A2BE4u, 0x400A2C2Cu, 0x400A2C74u, 0x400A2CBCu, 0x400A2D04u, 0x400A2D4Cu, 0x400A2D94u,
++    0x400A2DDCu, 0x400A2E24u, 0u, 0u, 0x400A2AC4u};
++
++// An SDL button's cell (Guide, the touchpad and the rest: none).
++inline Cell CellOfSdlButton(uint32_t button) {
++    switch (button) {
++    case sdl::kSouth: return Cell::Cross;
++    case sdl::kEast: return Cell::Circle;
++    case sdl::kWest: return Cell::Square;
++    case sdl::kNorth: return Cell::Triangle;
++    case sdl::kBack: return Cell::Select;
++    case sdl::kGuide: return Cell::Guide;
++    case sdl::kStart: return Cell::Start;
++    case sdl::kLeftStick: return Cell::L3;
++    case sdl::kRightStick: return Cell::R3;
++    case sdl::kLeftShoulder: return Cell::L1;
++    case sdl::kRightShoulder: return Cell::R1;
++    case sdl::kDpadUp: return Cell::DpadUp;
++    case sdl::kDpadDown: return Cell::DpadDown;
++    case sdl::kDpadLeft: return Cell::DpadLeft;
++    case sdl::kDpadRight: return Cell::DpadRight;
++    default: return Cell::None;
++    }
++}
++// An axis used as a button: the triggers, the left stick's directions (down has no icon).
++inline Cell CellOfSdlAxis(int axis, bool negative) {
++    switch (axis) {
++    case sdl::kLeftTrigger: return Cell::L2;
++    case sdl::kRightTrigger: return Cell::R2;
++    case sdl::kLeftX: return negative ? Cell::StickLeft : Cell::StickRight;
++    case sdl::kLeftY: return negative ? Cell::StickUp : Cell::None;
++    default: return Cell::None;
++    }
++}
++
++// The cell of what one binding holds; L and R left at the default are the analog triggers.
++inline Cell CellOfNative(uint32_t native, uint16_t padButton) {
++    if (native == pad::kNativeDisabled) return Cell::None;
++    if (native == pad::kNativeInvalid)
++        return padButton == pad::kL ? Cell::L2 : padButton == pad::kR ? Cell::R2 : Cell::None;
++    if (pad::IsAxisButton(native)) return CellOfSdlAxis(static_cast<int>(pad::AxisOf(native)), pad::AxisNegative(native));
++    return CellOfSdlButton(native);
++}
++
++// What the player's port does for one GameCube control: the button bindings (12, as PADGetButtonMappings), the
++// SDL axis the main and C sticks' X+ direction reads (-1: a button or nothing), the plain SDL button that drives
++// the C stick's left (beside its axis or on its own; -1 none) and which controls an input expression drives
++// (input_bindings.h, by the GameCube button bit: no single host input, the game's icon).
++// A modern pad's default C stick left is the right stick's left + L1 / LB (aurora's dolphin/pad_combo.hpp).
++struct Port {
++    const Mapping* mappings = kDefaultMappings.data();
++    size_t count = kDefaultMappings.size();
++    int mainStickAxis = sdl::kLeftX, cStickAxis = sdl::kRightX;
++    int cStickLeftButton = static_cast<int>(sdl::kLeftShoulder);
++    uint16_t expressions = 0;
++};
++
++// In a match a modern pad with the default B / X takes them by position (aurora's dolphin/pad_combo.hpp
++// SwapFacesNow; the runtime swaps the two bits in PADRead): its prompts show the swapped pair.
++inline void SwapFaceMappings(Mapping* mappings, size_t count) {
++    Mapping* b = nullptr;
++    Mapping* x = nullptr;
++    for (size_t i = 0; i < count; ++i) {
++        if (mappings[i].padButton == pad::kB) b = &mappings[i];
++        if (mappings[i].padButton == pad::kX) x = &mappings[i];
++    }
++    if (b && x) {
++        const uint32_t native = b->native;
++        b->native = x->native;
++        x->native = native;
++    }
++}
++
++inline const Mapping* Find(const Port& port, uint16_t padButton) {
++    for (size_t i = 0; i < port.count; ++i)
++        if (port.mappings[i].padButton == padButton) return &port.mappings[i];
++    return nullptr;
++}
++
++inline uint16_t PadButtonOf(Gc gc) {
++    switch (gc) {
++    case Gc::A: return pad::kA;
++    case Gc::B: return pad::kB;
++    case Gc::X: return pad::kX;
++    case Gc::Y: return pad::kY;
++    case Gc::Z: return pad::kZ;
++    case Gc::Start: return pad::kStart;
++    case Gc::L: return pad::kL;
++    case Gc::R: return pad::kR;
++    default: return 0;
++    }
++}
++
++inline Cell StickCell(int axis) {
++    return axis == sdl::kLeftX || axis == sdl::kLeftY ? Cell::AnalogL
++         : axis == sdl::kRightX || axis == sdl::kRightY ? Cell::AnalogR : Cell::None;
++}
++
++// The cell a GameCube control shows on this port, or None (the game's icon).
++inline Cell CellFor(Gc gc, const Port& port) {
++    switch (gc) {
++    case Gc::MainStick: return StickCell(port.mainStickAxis);
++    case Gc::CStick: {
++        // The game asks for the C stick to use the rosin bag (C stick left on a GameCube pad, L1 on PS2): the
++        // button that also drives it, L1 / LB by default, is the one to show; else the stick.
++        if (port.cStickLeftButton >= 0) {
++            const Cell button = CellOfSdlButton(static_cast<uint32_t>(port.cStickLeftButton));
++            if (button != Cell::None) return button;
++        }
++        return StickCell(port.cStickAxis);
++    }
++    case Gc::Dpad: case Gc::DpadLR: case Gc::DpadUD: {
++        // The game's d-pad pictures, when the four directions are the pad's d-pad.
++        const uint16_t dirs[4] = {pad::kUp, pad::kDown, pad::kLeft, pad::kRight};
++        const uint32_t want[4] = {sdl::kDpadUp, sdl::kDpadDown, sdl::kDpadLeft, sdl::kDpadRight};
++        for (int i = 0; i < 4; ++i) {
++            const Mapping* m = Find(port, dirs[i]);
++            if (!m || m->native != want[i] || (port.expressions & dirs[i]) != 0) return Cell::None;
++        }
++        return gc == Gc::Dpad ? Cell::Dpad : gc == Gc::DpadLR ? Cell::DpadLR : Cell::DpadUD;
++    }
++    case Gc::None: return Cell::None;
++    default: break;
++    }
++    const uint16_t bit = PadButtonOf(gc);
++    if ((port.expressions & bit) != 0) return Cell::None;
++    const Mapping* m = Find(port, bit);
++    return m ? CellOfNative(m->native, bit) : Cell::None;
++}
++
++// The PS2 SURF id a cell shows with PlayStation icons, 0 for none.
++inline uint32_t Ps2SurfOf(Cell cell) {
++    const int i = static_cast<int>(cell);
++    return i >= 0 && i < kCellCount ? kPs2Surf[static_cast<size_t>(i)] : 0u;
++}
++
++// Where an art aw x ah goes in a cell texture of width cellW units, 25 tall, at d texels a unit, the cell shown
++// `stretch` times wider than it is stored (4:3 drawn on 16:9): as large as fits 96 % x 92 % of the cell as seen,
++// centred. tw x th is the texture, (x, y, w, h) the art in it.
++struct Fit { int tw = 0, th = 0, x = 0, y = 0, w = 0, h = 0; };
++inline Fit FitIcon(int aw, int ah, int cellW, float d, float stretch) {
++    Fit f;
++    f.tw = static_cast<int>(cellW * d + 0.5f);
++    f.th = static_cast<int>(kCellHeight * d + 0.5f);
++    if (aw <= 0 || ah <= 0 || stretch <= 0.0f) return f;
++    const float bw = cellW * stretch * 0.96f, bh = kCellHeight * 0.92f;
++    const float k = bw / aw < bh / ah ? bw / aw : bh / ah;
++    f.w = static_cast<int>(aw * k / stretch * d + 0.5f);
++    f.h = static_cast<int>(ah * k * d + 0.5f);
++    if (f.w < 1) f.w = 1;
++    if (f.h < 1) f.h = 1;
++    f.x = (f.tw - f.w) / 2;
++    f.y = (f.th - f.h) / 2;
++    return f;
++}
++
++// ---- pictures: GameCube-only drawings shown for PlayStation / Xbox --------------------------------------------
++//
++// Two drawings of the game name GameCube buttons and do not go through the chooser; with PlayStation or Xbox
++// icons (same decision as the prompts, for the player concerned) the runtime points their SURF at a picture of
++// its own while the game builds the screen (button_icons.cpp):
++//  - The controller panels built by 0x80828DAC (fn_1_2B3758; env_controller.pack 0x12D): the main menu's
++//    "controller detected" notice and the pause menu's CONTROLLER screen. For a GameCube pad (type 3) they show
++//    SURF 0x40000C6C, a GameCube controller (126 x 105). PlayStation: the DualShock 2 drawn in the same pack
++//    (texture 0x21BC0, texels 0..132 x 0..99, unused on Wii); Xbox: our own drawing (tools/button_icons.py,
++//    button_pictures.inc). Captions, callouts and their GameCube letters are other SURFs and stay.
++//  - The FIELDING SHIFT help of a match (0x8060C5B4, fn_1_96F60; env_game.pack 0x78): one baked picture per
++//    controller, 256 x 299 (Wii Remote 0x4006B3CC, Classic 0x4006B438, GameCube 0x4006B4A4). The Classic one has
++//    the four face buttons in a diamond, its outfield pair top and right and its infield pair left and bottom,
++//    as the GameCube's Y, X / B, A: the picture shown is the Classic panel with the bound host button's icon
++//    painted over each button, and over its "-" (where the GameCube panel has Z) the icon of Z.
++namespace gx {
++inline constexpr uint32_t kRgb5a3 = 5, kC4 = 8, kC8 = 9;
++}
++// A GX texture's texel (x, y) in a texture w texels wide: byte offset and, for C4, whether it is the low
++// nibble. C8 and RGB5A3 come in 8 x 4 and 4 x 4 tiles, C4 in 8 x 8, all tiles of 32 bytes. -1: other formats.
++struct TexelAt { long offset = -1; bool lowNibble = false; };
++inline TexelAt TexelOffset(uint32_t format, int w, int x, int y) {
++    TexelAt t;
++    if (w <= 0 || x < 0 || y < 0) return t;
++    switch (format) {
++    case gx::kC8: {
++        const int tiles = (w + 7) / 8;
++        t.offset = static_cast<long>(((y / 4) * tiles + x / 8) * 32 + (y % 4) * 8 + x % 8);
++        break;
++    }
++    case gx::kC4: {
++        const int tiles = (w + 7) / 8;
++        t.offset = static_cast<long>(((y / 8) * tiles + x / 8) * 32 + (y % 8) * 4 + (x % 8) / 2);
++        t.lowNibble = (x % 2) != 0;
++        break;
++    }
++    case gx::kRgb5a3: {
++        const int tiles = (w + 3) / 4;
++        t.offset = static_cast<long>(((y / 4) * tiles + x / 4) * 32 + ((y % 4) * 4 + x % 4) * 2);
++        break;
++    }
++    default: break;
++    }
++    return t;
++}
++// An RGB5A3 colour as premultiplied r, g, b, a in 0..1 (port_letters::Image's pixels).
++inline void FromRgb5a3(uint16_t v, float* out) {
++    float r, g, b, a;
++    if (v & 0x8000u) {
++        r = ((v >> 10) & 31) / 31.0f, g = ((v >> 5) & 31) / 31.0f, b = (v & 31) / 31.0f, a = 1.0f;
++    } else {
++        a = ((v >> 12) & 7) / 7.0f, r = ((v >> 8) & 15) / 15.0f, g = ((v >> 4) & 15) / 15.0f, b = (v & 15) / 15.0f;
++    }
++    out[0] = r * a, out[1] = g * a, out[2] = b * a, out[3] = a;
++}
++
++// The largest w x h of an aw x ah art inside bw x bh, keeping its aspect.
++struct Size { int w = 0, h = 0; };
++inline Size FitInside(int aw, int ah, float bw, float bh) {
++    if (aw <= 0 || ah <= 0 || bw <= 0 || bh <= 0) return {};
++    const float k = bw / aw < bh / ah ? bw / aw : bh / ah;
++    Size s{static_cast<int>(aw * k + 0.5f), static_cast<int>(ah * k + 0.5f)};
++    if (s.w < 1) s.w = 1;
++    if (s.h < 1) s.h = 1;
++    return s;
++}
++
++inline constexpr uint32_t kPackGame = 0x78, kPackController = 0x12D;
++// The notice: the GameCube controller's SURF, the DualShock 2 (a SURF on its texture, for texture and palette;
++// the drawing's texels) and the picture's size in the game's units.
++inline constexpr uint32_t kNoticeGcSurf = 0x40000C6C, kDualShockTextureSurf = 0x4005405C;
++inline constexpr int kDualShockX = 0, kDualShockY = 0, kDualShockW = 132, kDualShockH = 99;
++inline constexpr int kNoticeW = 126, kNoticeH = 105;
++// FIELDING SHIFT: the GameCube and Classic panels, their size, and on the Classic one where each GameCube
++// control's icon goes (centre and the box it fits in, in its texels; the buttons are ~20 across with a shadow
++// down and right, the "-" 16 x 22).
++inline constexpr uint32_t kShiftGcSurf = 0x4006B4A4, kShiftClassicSurf = 0x4006B438;
++inline constexpr int kShiftW = 256, kShiftH = 299;
++struct Spot { Gc gc; float cx, cy, bw, bh; };
++inline constexpr std::array<Spot, 5> kShiftSpots{{
++    {Gc::Y, 120.0f, 109.5f, 26.0f, 26.0f},  // top (Classic x): outfield
++    {Gc::X, 144.5f, 136.0f, 26.0f, 26.0f},  // right (a): outfield
++    {Gc::B, 96.5f, 137.5f, 26.0f, 26.0f},   // left (y): infield
++    {Gc::A, 120.5f, 161.0f, 26.0f, 26.0f},  // bottom (b): infield
++    {Gc::Z, 31.0f, 266.0f, 34.0f, 24.0f},   // the bottom row's button: "-" on the Classic panel, Z on the GameCube one
++}};
++
++}  // namespace button_icons
+diff --git a/runtime/include/launcher_controls.h b/runtime/include/launcher_controls.h
+index bcbc3f7..65ac98b 100644
+--- a/runtime/include/launcher_controls.h
++++ b/runtime/include/launcher_controls.h
+@@ -1,6 +1,14 @@
+ #pragma once
+ #include <aurora/event.h>
++#include <dolphin/pad.h>
++#include <cstdint>
++#include <string>
++#include <vector>
+ namespace launcher_controls {
++// Short names in the chosen prompt family (Cruz / A, L1 / LB...) and keyboard key names, as the
++// launcher's CONTROLES tab shows them.
++std::string ButtonName(uint32_t nativeButton, PADButton action);
++std::string KeyName(int scancode);
+ void HandleEvents(const AuroraEvent* events);
+ bool UsingGamepad();
+ bool PlayStationPrompts();
+@@ -14,4 +22,37 @@ bool Draw();
+ bool Capturing();
+ // Opt-in, bounded SDL virtual-gamepad integration probe; never runs normally.
+ bool ProbeTick();
++
++// The game's own CONTROLS screen (hle/mlb/options_port.cpp, the OPTIONS scene in a mode of ours) edits the same
++// bindings as Draw, without ImGui: the same player, device, prompt family, capture and defaults, saved at once.
++namespace screen {
++enum class Result { None, Saved, Swapped, TimeUp, Cancelled, Disconnected };
++int Port();
++void SetPort(int port);           // 0..3: cancels a capture
++bool Keyboard();                  // the keyboard's bindings are edited (the launcher's Keyboard and mouse)
++void ChooseView();                // the keyboard's when the port has keys and no pad (as the screen opens)
++std::vector<std::string> Pads();  // the connected pads' names
++int Device();                     // index in Pads(), Pads().size() for the keyboard, -1 for none
++void SetDevice(int choice);
++int PromptStyle();                // 0 automatic, 1 PlayStation, 2 Xbox (launcher_prompts.txt)
++void SetPromptStyle(int style);
++bool HasBindings();               // a pad or the keyboard drives the port
++std::string ButtonWord(int row);  // what drives kGameCubeButtons[row], short (port_settings::BindingWord / KeyWord)
++std::string AxisWord(int padAxis);
++// Capture: the next new input after everything is let go, for `seconds` (then the old binding stays).
++bool BeginButton(int row, int seconds);
++bool BeginAxis(int padAxis, int seconds);
++bool CaptureActive();
++int SecondsLeft();
++bool Busy();                      // capturing, or waiting for the inputs of the last capture to be let go
++void Cancel();
++void Tick();                      // once a frame while the screen is open
++Result TakeResult();              // how the last capture ended (once)
++void RestoreDefaults();           // the launcher's Default button
++PADDeadZones* DeadZones();        // null on the keyboard
++PADStickResponse* Response();
++void Save();                      // after a dead zone or response change
++// The capture's part of HandleEvents (no mapping wizard), while the screen is open.
++void HandleCaptureEvents(const AuroraEvent* events);
++}  // namespace screen
+ }
+diff --git a/runtime/src/hle/input/pad.cpp b/runtime/src/hle/input/pad.cpp
+index 056c4fc..2dcdf8f 100644
+--- a/runtime/src/hle/input/pad.cpp
++++ b/runtime/src/hle/input/pad.cpp
+@@ -92,7 +92,8 @@ void WritePadStatus(uint32_t base, const PADStatus& status) {
+ 
+ // Scripted GameCube pad on port 0 for automated probes:
+ // WIICOMPILED_PAD_SCRIPT="startMs-endMs:hexButtons,..." holds PAD_BUTTON_* bits (A 0x100,
+-// START 0x1000, UP 0x8; 0x10000-0x80000 C-stick right/left/up/down) during each SDL_GetTicks
++// START 0x1000, UP 0x8; 0x10000-0x80000 C-stick right/left/up/down, 0x100000-0x800000 main stick, 0x1000000
++// half way) during each SDL_GetTicks
+ // window; the port reports connected.
+ void ApplyPadScript(PADStatus* statuses) {
+     struct Step { unsigned long long start, end; unsigned int hold; };
+@@ -124,6 +125,21 @@ void ApplyPadScript(PADStatus* statuses) {
+         if (step.hold & 0x20000) status.substickX = -127;
+         if (step.hold & 0x40000) status.substickY = 127;
+         if (step.hold & 0x80000) status.substickY = -127;
++        // Bits 20-23 push the main stick right, left, up or down; bit 24 pushes every stick half way
++        // (CONTROLS' stick picture).
++        const s8 full = (step.hold & 0x1000000) ? 64 : 127;
++        if (step.hold & 0xF0000) {
++            if (status.substickX) status.substickX = status.substickX > 0 ? full : static_cast<s8>(-full);
++            if (status.substickY) status.substickY = status.substickY > 0 ? full : static_cast<s8>(-full);
++        }
++        if (step.hold & 0x100000) status.stickX = full;
++        if (step.hold & 0x200000) status.stickX = static_cast<s8>(-full);
++        if (step.hold & 0x400000) status.stickY = full;
++        if (step.hold & 0x800000) status.stickY = static_cast<s8>(-full);
++        // L / R pull their analog trigger all the way (half way with bit 24, without the click).
++        if (step.hold & PAD_TRIGGER_L) status.triggerLeft = full == 127 ? 255 : 128;
++        if (step.hold & PAD_TRIGGER_R) status.triggerRight = full == 127 ? 255 : 128;
++        if (full != 127) status.button &= static_cast<u16>(~(PAD_TRIGGER_L | PAD_TRIGGER_R));
+     }
+ }
+ 
+@@ -147,6 +163,10 @@ void ScaleSticksToGameCubeRange(PADStatus* statuses) {
+ extern "C" void MLB_FieldingSquareSticks(PADStatus* statuses, uint32_t count);
+ // player_password.cpp: X / Y on the password screens, and the Import list.
+ extern "C" void MLB_PasswordPadButtons(PADStatus* statuses, uint32_t count);
++// options_port.cpp: the CONTROLS screen's live signal; its B, captures and stick test kept from the game.
++extern "C" void MLB_ControlsPadTap(PADStatus* statuses, uint32_t count);
++// button_icons.cpp: in a match, B and X by position on modern pads with the default pair.
++extern "C" void MLB_MatchFaceButtons(PADStatus* statuses, uint32_t count);
+ #endif
+ 
+ extern "C" void PAD_HLE_SetRumbleEnabled(bool enabled)
+@@ -178,12 +198,18 @@ extern "C" uint32_t PAD__Read_HLE(uint32_t statusPtr)
+ 
+     FillTriggersHeldByButtons(statuses);
+     InputBindings::Apply(statuses);
++#if defined(WIICOMPILED_GAME_RL8E54)
++    MLB_MatchFaceButtons(statuses, PAD_CHANMAX);  // before the probe's script, which speaks GameCube buttons
++#endif
+     ApplyPadScript(statuses);
+ #if defined(WIICOMPILED_GAME_RL8E54)
+     MLB_FieldingSquareSticks(statuses, PAD_CHANMAX);
+     MLB_PasswordPadButtons(statuses, PAD_CHANMAX);
+ #endif
+     ScaleSticksToGameCubeRange(statuses);
++#if defined(WIICOMPILED_GAME_RL8E54)
++    MLB_ControlsPadTap(statuses, PAD_CHANMAX);
++#endif
+ 
+     try {
+         for (uint32_t i = 0; i < PAD_CHANMAX; ++i) {
+diff --git a/runtime/src/hle/mlb/button_icons.cpp b/runtime/src/hle/mlb/button_icons.cpp
+new file mode 100644
+index 0000000..979ace8
+--- /dev/null
++++ b/runtime/src/hle/mlb/button_icons.cpp
+@@ -0,0 +1,814 @@
++// MLB Power Pros 2008 (RL8E54): the game's button prompts with the player's controller ([ui] button_icons;
++// include/button_icons.h has the decisions and the RE). One native on the icon chooser 0x805D4DE0
++// (button, controller type, alt), which all the game's prompts go through (0x805D4D90 with 45 callers,
++// 0x805D4D00 with 26, 0x805D4BF4): for a GameCube pad (type 3, what a PC controller is to the game) and
++// PlayStation or Xbox icons, it returns fn_8001D980(0x1F, icon) itself instead of the game's table entry:
++//  - PlayStation: the PS2 icon SURFs still in env_common.pack (pack 0x1F, loaded with the game; read from the
++//    player's disc, nothing is copied).
++//  - Xbox: SURFs of our own (tools/button_icons.py, button_icons.inc), one per cell of the PS2 atlas, built in a
++//    MEM2 arena reserved at boot: a copy of a PS2 SURF whose quad and texture set point at our RGB5A3 texture
++//    (as options_port.cpp's high-resolution words). fn_8001D980 and the resolver it runs (0x8000BBFC) let a
++//    pointer through where a pack id would be, so the game loads our SURF like its own.
++// Anything else (Wii Remotes, the Wii option, Auto with a Nintendo pad or the keyboard, an input without an icon)
++// runs the game's function.
++// Also two GameCube-only drawings (button_icons.h "pictures"): the main menu's "controller detected" notice
++// (0x80828DAC) and the FIELDING SHIFT help (0x8060C5B4) get a picture of our own, made in the same arena, while
++// the game builds them.
++#include "button_icons.h"
++
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <initializer_list>
++#include <string>
++#include <vector>
++
++#include <SDL3/SDL_gamepad.h>
++#include <dolphin/pad.h>
++#include <dolphin/pad_combo.hpp>
++
++#include "abi_bridge.h"
++#include "aurora_events.h"
++#include "gx_guest_write.h"
++#include "input_bindings.h"
++#include "memory.h"
++#include "port_letters.h"
++#include "port_settings.h"
++#include "ppc_runtime.h"
++#include "runtime_config.h"
++
++namespace button_icons {
++
++static_assert(sdl_type::kStandard == SDL_GAMEPAD_TYPE_STANDARD && sdl_type::kXboxOne == SDL_GAMEPAD_TYPE_XBOXONE &&
++              sdl_type::kPs5 == SDL_GAMEPAD_TYPE_PS5 && sdl_type::kJoyConPair == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR);
++static_assert(sdl::kSouth == SDL_GAMEPAD_BUTTON_SOUTH && sdl::kStart == SDL_GAMEPAD_BUTTON_START &&
++              sdl::kRightShoulder == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER && sdl::kDpadRight == SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
++static_assert(sdl::kRightX == SDL_GAMEPAD_AXIS_RIGHTX && sdl::kRightTrigger == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
++static_assert(pad::kA == PAD_BUTTON_A && pad::kZ == PAD_TRIGGER_Z && pad::kL == PAD_TRIGGER_L && pad::kStart == PAD_BUTTON_START &&
++              pad::kUp == PAD_BUTTON_UP && pad::kNativeInvalid == PAD_NATIVE_BUTTON_INVALID &&
++              pad::kNativeDisabled == PAD_NATIVE_BUTTON_DISABLED && pad::IsAxisButton(PADEncodeAxisButton(4, false)));
++
++namespace {
++#include "button_icons.inc"
++#include "button_pictures.inc"
++
++constexpr uint32_t kPack = 0x1F;                 // env_common.pack
++constexpr uint32_t kCommon = 0x8104E1D8u;        // the game's common block pointer (lbl_1_bss_23118)
++constexpr uint32_t kTemplateSurf = 0x400A29A4u;  // PS2 "batsu": the SURF our copies start from
++
++template <uint32_t Target>
++uint32_t Call(CpuContext* ctx, std::initializer_list<uint32_t> args) {
++    uint32_t reg = 3;
++    for (const uint32_t value : args) ctx->gpr[reg++] = value;
++    const uint32_t lr = ctx->lr;
++    ctx->lr = Target;
++    InvokeDirectCpu<Target>(ctx);
++    ctx->lr = lr;
++    return ctx->gpr[3];
++}
++
++uint32_t ResolveIn(CpuContext* ctx, uint32_t pack, uint32_t handle) { return Call<0x8000BBFCu>(ctx, {pack, handle}); }
++uint32_t Resolve(CpuContext* ctx, uint32_t handle) { return ResolveIn(ctx, kPack, handle); }
++bool IsSurf(uint32_t surf) { return Memory::Contains(surf, 0x2C) && Memory::Read32(surf) == 0x53555246u; }  // "SURF"
++
++// ------------------------------------------------------------------ the player's controller
++
++// The channel whose prompts are being built, as the game's own callers find it (0x805D4D90): fn_1_7D7E4 on the
++// common block's +6.
++uint32_t Channel(CpuContext* ctx) {
++    const uint32_t common = Memory::Read32(kCommon);
++    if (!Memory::Contains(common, 8)) return 0;
++    const uint32_t channel = Call<0x805F2E38u>(ctx, {Memory::Read16(common + 6)});
++    return channel < 4 ? channel : 0;
++}
++
++Pad PadOf(uint32_t port) {
++    const s32 index = PADGetIndexForPort(port);
++    if (index < 0) return Pad::None;
++    if (PADIsGCAdapter(port)) return Pad::Nintendo;
++    SDL_Gamepad* gamepad = PADGetSDLGamepadForIndex(static_cast<uint32_t>(index));
++    return gamepad ? PadOfSdlType(static_cast<int>(SDL_GetGamepadType(gamepad))) : Pad::None;
++}
++
++}  // namespace
++
++// ------------------------------------------------------------------ bases by position in a match
++
++// The match scene: the scene manager [0x81033268] (vtable 0x80D4EB88) has the scene id at +0x408, 409 in a match
++// (as port_settings_layer.cpp's InMatch; docs/ingenieria-inversa.md section 8).
++bool MatchSceneNow() {
++    constexpr uint32_t kSceneManager = 0x81033268u, kVtable = 0x80D4EB88u, kSceneNow = 0x408, kMatchScene = 409;
++    const uint32_t manager = Memory::Read32(kSceneManager);
++    return manager != 0 && Memory::Contains(manager, kSceneNow + 4) && Memory::Read32(manager) == kVtable &&
++           Memory::Read32(manager + kSceneNow) == kMatchScene;
++}
++
++// Whether this port's B and X are swapped now (aurora's dolphin/pad_combo.hpp SwapFacesNow): a modern SDL pad with
++// aurora's default B (east) / X (west), no second binding nor input expression on them, in a match, with
++// [controller] context_face_buttons on. "Default" is read from the live bindings, so a player who bound B or X
++// (in the launcher, CONTROLS, Config.toml or a .controller file) keeps them as set in menus and matches alike.
++// assumeMatch: as in a match whatever the scene now (a match HUD built while the match is still loading).
++bool FacesSwapped(uint32_t port, bool assumeMatch = false) {
++    aurora::pad::FaceContext c;
++    c.enabled = RuntimeConfigFile::ContextFaceButtons(true);
++    if (!c.enabled || port >= PAD_CHANMAX || !(assumeMatch || MatchSceneNow())) return false;
++    c.inMatch = true;
++    const s32 index = PADGetIndexForPort(port);
++    if (index < 0 || PADIsGCAdapter(port)) return false;
++    SDL_Gamepad* gamepad = PADGetSDLGamepadForIndex(static_cast<uint32_t>(index));
++    if (!gamepad) return false;
++    c.sdlType = static_cast<int>(SDL_GetGamepadType(gamepad));
++    c.vendor = SDL_GetGamepadVendor(gamepad);
++    u32 count = 0;
++    const PADButtonMapping* m = PADGetButtonMappings(port, &count);
++    for (u32 i = 0; m && i < count; ++i) {
++        if (m[i].padButton == PAD_BUTTON_B) c.bNative = m[i].nativeButton;
++        if (m[i].padButton == PAD_BUTTON_X) c.xNative = m[i].nativeButton;
++    }
++    const PADButtonMapping* alt = PADGetAltButtonMappings(port, &count);
++    for (u32 i = 0; alt && i < count; ++i) {
++        if (alt[i].padButton == PAD_BUTTON_B) c.bAlt = alt[i].nativeButton;
++        if (alt[i].padButton == PAD_BUTTON_X) c.xAlt = alt[i].nativeButton;
++    }
++    if (!aurora::pad::SwapFacesNow(c)) return false;
++    for (size_t i = 0; i < InputBindings::kControls.size(); ++i) {
++        const uint16_t bit = InputBindings::kControls[i].padButton;
++        if ((bit == PAD_BUTTON_B || bit == PAD_BUTTON_X) && !InputBindings::GetExpression(port, i).empty()) return false;
++    }
++    return true;
++}
++
++namespace {
++
++// The port's bindings in button_icons.h's terms; the defaults when it has no pad.
++struct PortBindings {
++    std::array<Mapping, PAD_BUTTON_COUNT> mappings{};
++    Port port;
++};
++void ReadBindings(uint32_t channel, bool havePad, PortBindings& out, bool assumeMatch = false) {
++    if (havePad) {
++        u32 count = 0;
++        const PADButtonMapping* m = PADGetButtonMappings(channel, &count);
++        if (m && count) {
++            const size_t n = std::min<size_t>(count, out.mappings.size());
++            for (size_t i = 0; i < n; ++i) out.mappings[i] = {m[i].nativeButton, m[i].padButton};
++            out.port.mappings = out.mappings.data();
++            out.port.count = n;
++            // In a match the default B / X go by position (FacesSwapped): the prompts show what the buttons do now.
++            if (FacesSwapped(channel, assumeMatch)) SwapFaceMappings(out.mappings.data(), n);
++        }
++        u32 axes = 0;
++        const PADAxisMapping* a = PADGetAxisMappings(channel, &axes);
++        out.port.cStickLeftButton = -1;
++        for (u32 i = 0; a && i < axes; ++i) {
++            if (a[i].padAxis == PAD_AXIS_LEFT_X_POS) out.port.mainStickAxis = a[i].nativeAxis.nativeAxis;
++            if (a[i].padAxis == PAD_AXIS_RIGHT_X_POS) out.port.cStickAxis = a[i].nativeAxis.nativeAxis;
++            if (a[i].padAxis == PAD_AXIS_RIGHT_X_NEG) {
++                // L1 beside the right stick (the default) or a plain button on its own (not an axis used as one).
++                const s32 button = a[i].nativeAxis.nativeAxis >= 0 ? PADGetAxisComboButton(channel, PAD_AXIS_RIGHT_X_NEG)
++                                                                    : a[i].nativeButton;
++                out.port.cStickLeftButton = button >= 0 && button < SDL_GAMEPAD_BUTTON_COUNT ? button : -1;
++            }
++        }
++    }
++    for (size_t i = 0; i < InputBindings::kControls.size(); ++i)
++        if (InputBindings::kControls[i].padButton != 0 && !InputBindings::GetExpression(channel, i).empty())
++            out.port.expressions |= InputBindings::kControls[i].padButton;
++}
++
++// ------------------------------------------------------------------ the Xbox SURFs
++
++// Each cell's picture is one block of the arena, sized for 4 texels a unit:
++//   +0x00 texture header (the template's, with height, width, format 5 and the texels), 0x20
++//   +0x20 texture set {1, +0x28}, +0x28 its list {+0x00}
++//   +0x30 SURF copy (0x2C), +0x5C its quad (0x1C)
++//   +0x80 texels, GX 4 x 4 tiles (RGB5A3)
++constexpr uint32_t kBlockTexels = 0x80, kBlockSurf = 0x30, kBlockQuad = 0x5C;
++constexpr uint32_t kSurfSize = 0x2C, kQuadSize = 0x1C;
++constexpr float kMaxDensity = 4.0f;
++constexpr uint32_t kCellsBytes = 1u << 20;  // the icons; the pictures take the second megabyte
++constexpr uint32_t kArenaBytes = 2u << 20;
++
++uint32_t g_arena = 0;
++std::array<uint32_t, kCellCount> g_block{};  // 0: not made (or no art)
++float g_density = 0.0f, g_stretch = 0.0f;
++bool g_failed = false;
++
++uint32_t BlockBytes(int cell) {
++    const int tw = port_letters::RoundUp4(static_cast<int>(kCellWidth[static_cast<size_t>(cell)] * kMaxDensity + 0.5f));
++    const int th = port_letters::RoundUp4(static_cast<int>(kCellHeight * kMaxDensity + 0.5f));
++    return (kBlockTexels + static_cast<uint32_t>(tw * th * 2) + 31) & ~31u;
++}
++
++// Texels per screen unit: the frame buffer's lines per the game's 480 (options_port.cpp's RenderScale).
++float Density() {
++    float m = RuntimeConfigFile::ResolutionMultiplier(1.0f);
++    if (m <= 0.0f) {
++        const float h = port_settings::PresentedHeight();
++        m = h > 0.0f ? h / 480.0f : 2.25f;
++    }
++    return std::clamp(m, 1.0f, kMaxDensity);
++}
++// The game draws its 4:3 layout stretched to 16:9 when widescreen: our round buttons are made narrower to match.
++float Stretch() { return RuntimeConfigFile::WidescreenEnabled(true) || MkwForceAspect169Requested() ? 4.0f / 3.0f : 1.0f; }
++
++const port_letters::Image* Atlas() {
++    static port_letters::Image atlas;
++    static int state = 0;  // 0 not yet, 1 ready, -1 not available
++    if (state == 0) {
++        state = port_letters::DecodePng(kXboxPng, std::size(kXboxPng), atlas) ? 1 : -1;
++        std::fprintf(stderr, "[ui] button icons: Xbox art %s\n", state > 0 ? "ready" : "not available (no libpng)");
++    }
++    return state > 0 ? &atlas : nullptr;
++}
++
++// Writes every cell's texture, SURF and quad at density d; false when the art, the template or the arena is
++// missing.
++bool Build(CpuContext* ctx, float d, float stretch) {
++    const port_letters::Image* atlas = Atlas();
++    if (!atlas || !g_arena) return false;
++    const uint32_t surf = Resolve(ctx, kTemplateSurf);
++    if (!Memory::Contains(surf, kSurfSize) || Memory::Read32(surf) != 0x53555246u) return false;  // "SURF"
++    const uint32_t rect = Resolve(ctx, Memory::Read32(surf + 0x18));
++    const uint32_t set = Resolve(ctx, Memory::Read32(surf + 0x1C));
++    const uint32_t list = Memory::Contains(set, 8) ? Resolve(ctx, Memory::Read32(set + 4)) : 0;
++    const uint32_t header = Memory::Contains(list, 4) ? Resolve(ctx, Memory::Read32(list)) : 0;
++    if (!Memory::Contains(rect, kQuadSize) || !Memory::Contains(header, 0x20)) return false;
++    uint32_t at = g_arena;
++    for (int cell = 0; cell < kCellCount; ++cell) {
++        const uint32_t block = at;
++        at += BlockBytes(cell);
++        const int art = kXboxCellArt[cell];
++        if (art < 0) {
++            g_block[static_cast<size_t>(cell)] = 0;
++            continue;
++        }
++        const IconArt& a = kXboxArts[art];
++        const int cellW = kCellWidth[static_cast<size_t>(cell)];
++        const Fit fit = FitIcon(a.w, a.h, cellW, d, stretch);
++        port_letters::Image img(fit.tw, fit.th);
++        port_letters::Over(img, port_letters::Resize(*atlas, a.x, a.y, a.w, a.h, fit.w, fit.h), fit.x, fit.y);
++        const int tw = port_letters::RoundUp4(fit.tw), th = port_letters::RoundUp4(fit.th);
++        for (uint32_t i = 0; i < 0x20; i += 4) Memory::Write32(block + i, Memory::Read32(header + i));
++        Memory::Write16(block, static_cast<uint16_t>(th));  // height first
++        Memory::Write16(block + 2, static_cast<uint16_t>(tw));
++        Memory::Write32(block + 4, 5);  // RGB5A3
++        Memory::Write32(block + 8, block + kBlockTexels);
++        Memory::Write32(block + 0x20, 1);
++        Memory::Write32(block + 0x24, block + 0x28);
++        Memory::Write32(block + 0x28, block);
++        const std::vector<uint8_t> texels = port_letters::EncodeRgb5a3(img, tw, th);
++        std::memcpy(Memory::GetPointer(block + kBlockTexels, static_cast<uint32_t>(texels.size())), texels.data(), texels.size());
++        GxGuestWrite::NotifyWrite(block + kBlockTexels, static_cast<uint32_t>(texels.size()));
++        const uint32_t s = block + kBlockSurf, q = block + kBlockQuad;
++        if (Memory::Read32(s) != 0x53555246u) {  // made once; a new density only changes the texture and the uv
++            for (uint32_t i = 0; i < kSurfSize; i += 4) Memory::Write32(s + i, Memory::Read32(surf + i));
++            for (uint32_t i = 0; i < kQuadSize; i += 4) Memory::Write32(q + i, Memory::Read32(rect + i));
++            Memory::Write16(s + 0x16, 1);
++            Memory::Write32(s + 0x18, q);
++            Memory::Write32(s + 0x1C, block + 0x20);
++        }
++        // The cell's quad in the game's units, uv in our texels (texture 0 of our set).
++        const int quad[8] = {0, 0, cellW, kCellHeight, 0, 0, fit.tw, fit.th};
++        for (int i = 0; i < 8; ++i) Memory::Write16(q + 4 + static_cast<uint32_t>(i) * 2, static_cast<uint16_t>(quad[i]));
++        Memory::Write8(q + 0x18, 0);
++        g_block[static_cast<size_t>(cell)] = block;
++    }
++    std::fprintf(stderr, "[ui] button icons: Xbox SURFs at %.2f texels a unit (%u KB)\n", d, (at - g_arena) / 1024);
++    return true;
++}
++
++uint32_t XboxSurf(CpuContext* ctx, Cell cell) {
++    if (g_failed) return 0;
++    const float d = Density(), stretch = Stretch();
++    if (d != g_density || stretch != g_stretch) {
++        if (!Build(ctx, d, stretch)) {
++            g_failed = true;
++            std::fprintf(stderr, "[ui] button icons: the Xbox icons could not be made; the game's are kept\n");
++            return 0;
++        }
++        g_density = d;
++        g_stretch = stretch;
++    }
++    const uint32_t block = g_block[static_cast<size_t>(cell)];
++    return block ? block + kBlockSurf : 0;
++}
++
++// ------------------------------------------------------------------ the pictures
++
++// A texture of the game (the one a SURF draws from), to read its texels.
++struct GameTexture {
++    uint32_t texels = 0, palette = 0, format = 0;
++    int w = 0, h = 0, colours = 0;
++};
++bool TextureOf(CpuContext* ctx, uint32_t pack, uint32_t surfId, GameTexture& t) {
++    const uint32_t surf = ResolveIn(ctx, pack, surfId);
++    if (!IsSurf(surf)) return false;
++    const uint32_t set = ResolveIn(ctx, pack, Memory::Read32(surf + 0x1C));
++    const uint32_t list = Memory::Contains(set, 8) ? ResolveIn(ctx, pack, Memory::Read32(set + 4)) : 0;
++    const uint32_t header = Memory::Contains(list, 4) ? ResolveIn(ctx, pack, Memory::Read32(list)) : 0;
++    if (!Memory::Contains(header, 0x20)) return false;
++    t.h = Memory::Read16(header);
++    t.w = Memory::Read16(header + 2);
++    t.format = Memory::Read32(header + 4);
++    t.texels = ResolveIn(ctx, pack, Memory::Read32(header + 8));
++    uint32_t bytes = 0;
++    if (t.format == gx::kC8 || t.format == gx::kC4) {
++        // The palette set sits at SURF +0x20: {count, -> list of palette headers {u16 colours, ..., +8 data}}.
++        const uint32_t pset = ResolveIn(ctx, pack, Memory::Read32(surf + 0x20));
++        const uint32_t plist = Memory::Contains(pset, 8) ? ResolveIn(ctx, pack, Memory::Read32(pset + 4)) : 0;
++        const uint32_t phdr = Memory::Contains(plist, 4) ? ResolveIn(ctx, pack, Memory::Read32(plist)) : 0;
++        if (!Memory::Contains(phdr, 0xC)) return false;
++        t.colours = Memory::Read16(phdr);
++        t.palette = ResolveIn(ctx, pack, Memory::Read32(phdr + 8));
++        if (t.colours <= 0 || !Memory::Contains(t.palette, static_cast<uint32_t>(t.colours) * 2)) return false;
++        bytes = static_cast<uint32_t>(((t.w + 7) / 8) * 8 * ((t.h + 7) / 8) * 8) / (t.format == gx::kC4 ? 2u : 1u);
++    } else if (t.format == gx::kRgb5a3) {
++        bytes = static_cast<uint32_t>(port_letters::RoundUp4(t.w) * port_letters::RoundUp4(t.h) * 2);
++    } else {
++        return false;
++    }
++    return t.w > 0 && t.h > 0 && Memory::Contains(t.texels, bytes);
++}
++
++// The texels x0..x0+w, y0..y0+h of a game texture.
++port_letters::Image Decode(const GameTexture& t, int x0, int y0, int w, int h) {
++    port_letters::Image img(w, h);
++    for (int y = 0; y < h; ++y) {
++        for (int x = 0; x < w; ++x) {
++            const int tx = x0 + x, ty = y0 + y;
++            if (tx < 0 || ty < 0 || tx >= t.w || ty >= t.h) continue;
++            const TexelAt at = TexelOffset(t.format, t.w, tx, ty);
++            if (at.offset < 0) continue;
++            const uint32_t addr = t.texels + static_cast<uint32_t>(at.offset);
++            uint16_t colour = 0;
++            if (t.format == gx::kRgb5a3) {
++                colour = Memory::Read16(addr);
++            } else {
++                const uint8_t byte = Memory::Read8(addr);
++                const int index = t.format == gx::kC4 ? (at.lowNibble ? byte & 15 : byte >> 4) : byte;
++                if (index >= t.colours) continue;
++                colour = Memory::Read16(t.palette + static_cast<uint32_t>(index) * 2);
++            }
++            FromRgb5a3(colour, img.At(x, y));
++        }
++    }
++    return img;
++}
++
++// The part of an image that is not transparent.
++port_letters::Image Trimmed(const port_letters::Image& img) {
++    int x0 = img.w, y0 = img.h, x1 = -1, y1 = -1;
++    for (int y = 0; y < img.h; ++y)
++        for (int x = 0; x < img.w; ++x)
++            if (img.At(x, y)[3] > 0.03f) x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
++    if (x1 < 0) return {};
++    port_letters::Image out(x1 - x0 + 1, y1 - y0 + 1);
++    port_letters::Over(out, img, -x0, -y0);
++    return out;
++}
++
++// A cell's icon as an image: the PS2 SURF's texels (from the player's disc) or our Xbox art.
++port_letters::Image IconImage(CpuContext* ctx, Family family, Cell cell) {
++    if (cell == Cell::None) return {};
++    if (family == Family::Xbox) {
++        const port_letters::Image* atlas = Atlas();
++        const int art = kXboxCellArt[static_cast<size_t>(cell)];
++        if (!atlas || art < 0) return {};
++        const IconArt& a = kXboxArts[art];
++        port_letters::Image out(a.w, a.h);
++        port_letters::Over(out, *atlas, -a.x, -a.y);
++        return out;
++    }
++    const uint32_t id = Ps2SurfOf(cell);
++    GameTexture t;
++    if (!id || !TextureOf(ctx, kPack, id, t)) return {};
++    const uint32_t rect = Resolve(ctx, Memory::Read32(Resolve(ctx, id) + 0x18));
++    if (!Memory::Contains(rect, kQuadSize)) return {};
++    const int u0 = Memory::Read16(rect + 0x0C), v0 = Memory::Read16(rect + 0x0E);
++    const int u1 = Memory::Read16(rect + 0x10), v1 = Memory::Read16(rect + 0x12);
++    return Trimmed(Decode(t, u0, v0, u1 - u0, v1 - v0));
++}
++
++// One picture block of the arena's second megabyte:
++//   +0x00 texture header (0x20), +0x20 texture set {1, +0x28}, +0x28 its list {+0x00}, +0x30 quad (0x1C),
++//   +0x60 texels (RGB5A3, GX tiles).
++constexpr uint32_t kPictureTexels = 0x60, kPictureQuad = 0x30;
++constexpr uint32_t kNoticeBlock = kCellsBytes, kShiftBlock = kCellsBytes + 0x20000;
++
++// Writes an image as the block's texture, shown in a unitsW x unitsH quad (a copy of the game SURF's own);
++// limit: the block's room.
++bool WritePicture(CpuContext* ctx, uint32_t pack, uint32_t surf, uint32_t block, const port_letters::Image& img,
++                  int unitsW, int unitsH, uint32_t limit) {
++    const uint32_t gameQuad = ResolveIn(ctx, pack, Memory::Read32(surf + 0x18));
++    const uint32_t set = ResolveIn(ctx, pack, Memory::Read32(surf + 0x1C));
++    const uint32_t list = Memory::Contains(set, 8) ? ResolveIn(ctx, pack, Memory::Read32(set + 4)) : 0;
++    const uint32_t header = Memory::Contains(list, 4) ? ResolveIn(ctx, pack, Memory::Read32(list)) : 0;
++    const int tw = port_letters::RoundUp4(img.w), th = port_letters::RoundUp4(img.h);
++    const uint32_t bytes = static_cast<uint32_t>(tw * th * 2);
++    if (!g_arena || !Memory::Contains(gameQuad, kQuadSize) || !Memory::Contains(header, 0x20) ||
++        kPictureTexels + bytes > limit)
++        return false;
++    const uint32_t b = g_arena + block;
++    for (uint32_t i = 0; i < 0x20; i += 4) Memory::Write32(b + i, Memory::Read32(header + i));
++    Memory::Write16(b, static_cast<uint16_t>(th));  // height first
++    Memory::Write16(b + 2, static_cast<uint16_t>(tw));
++    Memory::Write32(b + 4, gx::kRgb5a3);
++    Memory::Write32(b + 8, b + kPictureTexels);
++    Memory::Write32(b + 0x20, 1);
++    Memory::Write32(b + 0x24, b + 0x28);
++    Memory::Write32(b + 0x28, b);
++    const uint32_t q = b + kPictureQuad;
++    for (uint32_t i = 0; i < kQuadSize; i += 4) Memory::Write32(q + i, Memory::Read32(gameQuad + i));
++    const int quad[8] = {0, 0, unitsW, unitsH, 0, 0, img.w, img.h};
++    for (int i = 0; i < 8; ++i) Memory::Write16(q + 4 + static_cast<uint32_t>(i) * 2, static_cast<uint16_t>(quad[i]));
++    const std::vector<uint8_t> texels = port_letters::EncodeRgb5a3(img, tw, th);
++    std::memcpy(Memory::GetPointer(b + kPictureTexels, bytes), texels.data(), texels.size());
++    GxGuestWrite::NotifyWrite(b + kPictureTexels, bytes);
++    return true;
++}
++
++// A game SURF pointed at a picture block (its quad and texture set) and back.
++struct Patch {
++    uint32_t surf = 0, quad = 0, set = 0;  // the SURF and its own two fields, while patched
++};
++void Unpatch(Patch& p) {
++    if (p.surf && IsSurf(p.surf) && g_arena) {
++        const uint32_t quad = Memory::Read32(p.surf + 0x18);
++        if (quad >= g_arena && quad < g_arena + kArenaBytes) {  // still ours (the pack was not loaded again)
++            Memory::Write32(p.surf + 0x18, p.quad);
++            Memory::Write32(p.surf + 0x1C, p.set);
++        }
++    }
++    p.surf = 0;
++}
++void PatchTo(Patch& p, uint32_t surf, uint32_t block) {
++    Unpatch(p);
++    const uint32_t b = g_arena + block;
++    p.surf = surf;
++    p.quad = Memory::Read32(surf + 0x18);
++    p.set = Memory::Read32(surf + 0x1C);
++    Memory::Write32(surf + 0x18, b + kPictureQuad);
++    Memory::Write32(surf + 0x1C, b + 0x20);
++}
++
++const char* FamilyName(Family f) { return f == Family::PlayStation ? "PlayStation" : f == Family::Xbox ? "Xbox" : "the game's"; }
++
++// The "controller detected" notice (+0xDC player 0 / 1, +0xEC its controller type).
++Patch g_noticePatch;
++Family g_noticeMade = Family::Original;
++void PrepareNotice(CpuContext* ctx, uint32_t notice) {
++    Unpatch(g_noticePatch);
++    if (!Memory::Contains(notice, 0xF0) || Memory::Read32(notice + 0xEC) != 3) return;
++    const Setting setting = ParseSetting(RuntimeConfigFile::ButtonIcons("auto"));
++    // +0xDC is the player (0 1P, 1 2P); a side without a pad of its own (the pause menu's CONTROLLER of a 1P
++    // game builds the home side's) takes the channel whose prompts are being built, as the chooser.
++    uint32_t port = Memory::Read32(notice + 0xDC) != 0 ? 1u : 0u;
++    if (PADGetIndexForPort(port) < 0) port = Channel(ctx);
++    const Family family = setting == Setting::Wii ? Family::Original : Decide(setting, PadOf(port));
++    if (family == Family::Original) return;
++    const uint32_t surf = ResolveIn(ctx, kPackController, kNoticeGcSurf);
++    if (!IsSurf(surf)) return;
++    if (g_noticeMade != family) {
++        port_letters::Image art;
++        if (family == Family::PlayStation) {
++            GameTexture t;
++            if (TextureOf(ctx, kPackController, kDualShockTextureSurf, t))
++                art = Decode(t, kDualShockX, kDualShockY, kDualShockW, kDualShockH);
++        } else if (!port_letters::DecodePng(kXboxControllerPng, std::size(kXboxControllerPng), art)) {
++            art = {};
++        }
++        if (art.w <= 0) return;
++        // Twice the units' texels, the drawing centred in 96 % of the GameCube controller's box.
++        port_letters::Image img(kNoticeW * 2, kNoticeH * 2);
++        const Size s = FitInside(art.w, art.h, img.w * 0.96f, img.h * 0.96f);
++        port_letters::Over(img, port_letters::Resize(art, s.w, s.h), (img.w - s.w) / 2, (img.h - s.h) / 2);
++        if (!WritePicture(ctx, kPackController, surf, kNoticeBlock, img, kNoticeW, kNoticeH, kShiftBlock - kNoticeBlock))
++            return;
++        g_noticeMade = family;
++        std::fprintf(stderr, "[ui] button pictures: controller notice with a %s controller (player %u)\n",
++                     FamilyName(family), port + 1);
++    }
++    PatchTo(g_noticePatch, surf, kNoticeBlock);
++}
++
++// FIELDING SHIFT. The defending player's channel as the game finds it: the match's sides (*0x8103D118 +2 / +3,
++// lbl_1_bss_12058), then that channel's controller type (fn_1_7EE24, 0x805F4478); type 3 shows the GameCube panel.
++constexpr uint32_t kMatchSides = 0x8103D118u;
++Patch g_shiftPatch;
++struct ShiftKey {
++    Family family = Family::Original;
++    std::array<Cell, kShiftSpots.size()> cells{};
++    bool operator==(const ShiftKey&) const = default;
++};
++ShiftKey g_shiftMade;
++void PrepareShift(CpuContext* ctx) {
++    Unpatch(g_shiftPatch);
++    const Setting setting = ParseSetting(RuntimeConfigFile::ButtonIcons("auto"));
++    if (setting == Setting::Wii) return;
++    const uint32_t sides = Memory::Read32(kMatchSides);
++    if (!Memory::Contains(sides, 4)) return;
++    const uint32_t channel = (static_cast<uint32_t>(Memory::Read8(sides + 3) ^ Memory::Read8(sides + 2)) ^ 1u) & 0xFFu;
++    if (channel >= 4 || Call<0x805F4478u>(ctx, {channel}) != 3) return;
++    const Pad pad = PadOf(channel);
++    ShiftKey key;
++    key.family = Decide(setting, pad);
++    if (key.family == Family::Original) return;
++    PortBindings bindings;
++    ReadBindings(channel, pad != Pad::None, bindings);
++    for (size_t i = 0; i < kShiftSpots.size(); ++i) {
++        key.cells[i] = CellFor(kShiftSpots[i].gc, bindings.port);
++        if (key.cells[i] == Cell::None) return;  // a control without an icon: the game's panel
++    }
++    const uint32_t surf = ResolveIn(ctx, kPackGame, kShiftGcSurf);
++    if (!IsSurf(surf)) return;
++    if (!(g_shiftMade == key)) {
++        GameTexture t;
++        if (!TextureOf(ctx, kPackGame, kShiftClassicSurf, t)) return;
++        // At twice the panel's texels, so the icons stay sharp.
++        port_letters::Image img = port_letters::Resize(Decode(t, 0, 0, kShiftW, kShiftH), kShiftW * 2, kShiftH * 2);
++        for (size_t i = 0; i < kShiftSpots.size(); ++i) {
++            const Spot& spot = kShiftSpots[i];
++            const port_letters::Image icon = IconImage(ctx, key.family, key.cells[i]);
++            if (icon.w <= 0) return;
++            const Size s = FitInside(icon.w, icon.h, spot.bw * 2, spot.bh * 2);
++            port_letters::Over(img, port_letters::Resize(icon, s.w, s.h), static_cast<int>(spot.cx * 2 - s.w / 2.0f + 0.5f),
++                               static_cast<int>(spot.cy * 2 - s.h / 2.0f + 0.5f));
++        }
++        if (!WritePicture(ctx, kPackGame, surf, kShiftBlock, img, kShiftW, kShiftH, kArenaBytes - kShiftBlock)) return;
++        g_shiftMade = key;
++        std::fprintf(stderr, "[ui] button pictures: FIELDING SHIFT with %s icons (player %u)\n", FamilyName(key.family),
++                     channel + 1);
++    }
++    PatchTo(g_shiftPatch, surf, kShiftBlock);
++}
++
++// The runner boxes of a match (each base's box shows the button that throws there). fn_1_934EC (0x80608B40)
++// builds the match HUD and gives base i (first, second, third) its icon with
++// fn_8001DFB8(node, 0x1F, lbl_1_data_9A08[0xC8 + type * 0xC + i * 4]), type = fn_1_7EE24(0) (channel 0's
++// controller type, 0x805F4478), straight from its table and not through the chooser. The GameCube row (type 3)
++// holds X, Y, B (0x400A84C0, 0x400A8478, 0x400A8430). While the HUD is built that row holds the player's icons
++// (a PS2 SURF id or our Xbox SURF, which the resolver lets through as the chooser's); the game's are put back
++// after. B / X by position as in the match (FacesSwapped): the HUD is built while the match loads.
++constexpr uint32_t kBaseIconsGc = 0x80D42A88u + 0xC8 + 3 * 0xC;  // lbl_1_data_9A08, the GameCube row
++constexpr std::array<Gc, 3> kBaseButtons{Gc::X, Gc::Y, Gc::B};
++std::array<uint32_t, kBaseButtons.size()> g_baseSaved{};
++bool g_basePatched = false;
++void FinishBases() {
++    if (!g_basePatched) return;
++    for (size_t i = 0; i < g_baseSaved.size(); ++i) Memory::Write32(kBaseIconsGc + static_cast<uint32_t>(i) * 4, g_baseSaved[i]);
++    g_basePatched = false;
++}
++void PrepareBases(CpuContext* ctx) {
++    FinishBases();
++    const Setting setting = ParseSetting(RuntimeConfigFile::ButtonIcons("auto"));
++    if (setting == Setting::Wii || !Memory::Contains(kBaseIconsGc, static_cast<uint32_t>(4 * kBaseButtons.size()))) return;
++    if (Call<0x805F4478u>(ctx, {0}) != 3) return;  // the game's own choice: channel 0
++    const Pad pad = PadOf(0);
++    const Family family = Decide(setting, pad);
++    if (family == Family::Original) return;
++    PortBindings bindings;
++    ReadBindings(0, pad != Pad::None, bindings, true);
++    std::array<uint32_t, kBaseButtons.size()> icons{};
++    for (size_t i = 0; i < kBaseButtons.size(); ++i) {
++        const Cell cell = CellFor(kBaseButtons[i], bindings.port);
++        if (cell == Cell::None) return;  // a control without an icon: the game's boxes
++        icons[i] = family == Family::PlayStation ? Ps2SurfOf(cell) : XboxSurf(ctx, cell);
++        if (!icons[i]) return;
++    }
++    for (size_t i = 0; i < icons.size(); ++i) {
++        const uint32_t at = kBaseIconsGc + static_cast<uint32_t>(i) * 4;
++        g_baseSaved[i] = Memory::Read32(at);
++        Memory::Write32(at, icons[i]);
++    }
++    g_basePatched = true;
++    std::fprintf(stderr, "[ui] button icons: match HUD bases with %s icons\n", FamilyName(family));
++}
++
++// The runner boxes shown while pitching (the runner's picture, name and the button that throws to his base).
++// fn_1_B9BFC (0x8062F250, reached through a pointer) gives base i its icon with fn_8001DFB8(node, pack, id),
++// {pack, id} = table + type * 0xF0 + i * 0x50 + (fn_1_79B98(channel) ? 0x20 : 0x10), table lbl_1_data_FCE0 or
++// lbl_1_data_F920 (by a match flag), type = fn_1_7EE24 of the defending channel (as FIELDING SHIFT). The GameCube
++// rows (type 3) name their own big round X, Y, B (0x400A8748 / 8790 / 87D8 and 8820 / 8868 / 88B0), not the
++// chooser's. While the function runs those six pairs per table hold {0x1F, the player's icon}; then the game's.
++constexpr std::array<uint32_t, 2> kRunnerTables{0x80D489A0u, 0x80D48D60u};  // lbl_1_data_F920, lbl_1_data_FCE0
++constexpr uint32_t kRunnerGcRow = 3 * 0xF0, kRunnerBaseStride = 0x50;
++constexpr std::array<uint32_t, 2> kRunnerEntries{0x10, 0x20};
++constexpr size_t kRunnerPairs = kRunnerTables.size() * kBaseButtons.size() * kRunnerEntries.size();
++std::array<std::array<uint32_t, 2>, kRunnerPairs> g_runnerSaved{};
++bool g_runnerPatched = false;
++uint32_t RunnerPair(size_t index) {
++    const size_t entry = index % kRunnerEntries.size(), base = index / kRunnerEntries.size() % kBaseButtons.size();
++    const size_t table = index / (kRunnerEntries.size() * kBaseButtons.size());
++    return kRunnerTables[table] + kRunnerGcRow + static_cast<uint32_t>(base) * kRunnerBaseStride + kRunnerEntries[entry];
++}
++void FinishRunners() {
++    if (!g_runnerPatched) return;
++    for (size_t i = 0; i < kRunnerPairs; ++i) {
++        Memory::Write32(RunnerPair(i), g_runnerSaved[i][0]);
++        Memory::Write32(RunnerPair(i) + 4, g_runnerSaved[i][1]);
++    }
++    g_runnerPatched = false;
++}
++void PrepareRunners(CpuContext* ctx) {
++    FinishRunners();
++    const Setting setting = ParseSetting(RuntimeConfigFile::ButtonIcons("auto"));
++    if (setting == Setting::Wii) return;
++    for (const uint32_t table : kRunnerTables)
++        if (!Memory::Contains(table + kRunnerGcRow, 3 * kRunnerBaseStride)) return;
++    const uint32_t sides = Memory::Read32(kMatchSides);
++    if (!Memory::Contains(sides, 4)) return;
++    const uint32_t channel = (static_cast<uint32_t>(Memory::Read8(sides + 3) ^ Memory::Read8(sides + 2)) ^ 1u) & 0xFFu;
++    if (channel >= 4 || Call<0x805F4478u>(ctx, {channel}) != 3) return;
++    const Pad pad = PadOf(channel);
++    const Family family = Decide(setting, pad);
++    if (family == Family::Original) return;
++    PortBindings bindings;
++    ReadBindings(channel, pad != Pad::None, bindings, true);
++    std::array<uint32_t, kBaseButtons.size()> icons{};
++    for (size_t i = 0; i < kBaseButtons.size(); ++i) {
++        const Cell cell = CellFor(kBaseButtons[i], bindings.port);
++        if (cell == Cell::None) return;  // a control without an icon: the game's boxes
++        icons[i] = family == Family::PlayStation ? Ps2SurfOf(cell) : XboxSurf(ctx, cell);
++        if (!icons[i]) return;
++    }
++    for (size_t i = 0; i < kRunnerPairs; ++i) {
++        const uint32_t at = RunnerPair(i);
++        g_runnerSaved[i] = {Memory::Read32(at), Memory::Read32(at + 4)};
++        Memory::Write32(at, kPack);
++        Memory::Write32(at + 4, icons[i / kRunnerEntries.size() % kBaseButtons.size()]);
++    }
++    g_runnerPatched = true;
++    static Family logged = Family::Original;
++    if (logged != family) {
++        logged = family;
++        std::fprintf(stderr, "[ui] button icons: runner boxes with %s icons (player %u)\n", FamilyName(family), channel + 1);
++    }
++}
++
++// ------------------------------------------------------------------ the chooser
++
++// The icon for a logical button on a GameCube pad, or 0 for the game's own.
++uint32_t Choose(CpuContext* ctx, uint32_t button) {
++    const Setting setting = ParseSetting(RuntimeConfigFile::ButtonIcons("auto"));
++    if (setting == Setting::Wii) return 0;
++    const uint32_t channel = Channel(ctx);
++    const Pad pad = PadOf(channel);
++    const Family family = Decide(setting, pad);
++    static Family logged = Family::Original;
++    static bool any = false;
++    if (!any || logged != family) {
++        any = true;
++        logged = family;
++        std::fprintf(stderr, "[ui] button icons: %s (setting %s, player %u)\n", FamilyName(family),
++                     kSettingNames[static_cast<size_t>(setting)], channel + 1);
++    }
++    if (family == Family::Original) return 0;
++    PortBindings bindings;
++    ReadBindings(channel, pad != Pad::None, bindings);
++    const Cell cell = CellFor(GcOfLogical(button), bindings.port);
++    if (cell == Cell::None) return 0;
++    const uint32_t icon = family == Family::PlayStation ? Ps2SurfOf(cell) : XboxSurf(ctx, cell);
++    if (!icon) return 0;
++    return Call<0x8001D980u>(ctx, {kPack, icon});
++}
++
++}  // namespace
++
++// The two pictures, run by the natives below around the game's function.
++void PrepareNoticePicture(CpuContext* ctx, uint32_t notice) { PrepareNotice(ctx, notice); }
++void FinishNoticePicture() { Unpatch(g_noticePatch); }
++void PrepareShiftPicture(CpuContext* ctx) { PrepareShift(ctx); }
++void PrepareBaseIcons(CpuContext* ctx) { PrepareBases(ctx); }
++void FinishBaseIcons() { FinishBases(); }
++void PrepareRunnerIcons(CpuContext* ctx) { PrepareRunners(ctx); }
++void FinishRunnerIcons() { FinishRunners(); }
++
++uint32_t ReserveGuestMemory(uint32_t low, uint32_t high) {
++    g_arena = 0;
++    uint32_t bytes = 0;
++    for (int cell = 0; cell < kCellCount; ++cell) bytes += BlockBytes(cell);
++    if (bytes > kCellsBytes) return high;
++    const uint32_t arena = (high - kArenaBytes) & ~0xFFFu;
++    if (high <= low || arena <= low || !Memory::Contains(arena, kArenaBytes)) {
++        std::fprintf(stderr, "[ui] button icons: no room in MEM2 for the Xbox icons\n");
++        return high;
++    }
++    std::memset(Memory::GetPointer(arena, kArenaBytes), 0, kArenaBytes);
++    g_arena = arena;
++    return arena;
++}
++
++}  // namespace button_icons
++
++#if defined(WIICOMPILED_GAME_RL8E54)
++// PADRead (hle/input/pad.cpp), after the bindings and expressions: in a match, the ports whose B and X go by
++// position get the two bits exchanged (button_icons::FacesSwapped).
++extern "C" void MLB_MatchFaceButtons(PADStatus* statuses, uint32_t count) {
++    static bool logged[PAD_CHANMAX]{};
++    for (uint32_t port = 0; port < count && port < PAD_CHANMAX; ++port) {
++        const bool swapped = statuses[port].err == PAD_ERR_NONE && button_icons::FacesSwapped(port);
++        if (swapped) statuses[port].button = aurora::pad::SwapBX(statuses[port].button);
++        if (swapped != logged[port]) {
++            logged[port] = swapped;
++            std::fprintf(stderr, "[ui] player %u: B / X %s\n", port + 1,
++                         swapped ? "by position (match: right button 1st base)" : "as bound (menus)");
++        }
++    }
++}
++
++// The translated chooser, kept by REGISTER_NATIVE_FUNCTION_AS.
++extern "C" void func_805D4DE0(CpuContext*);
++
++// 0x805D4DE0 (fn_1_5F78C): r3 logical button 0..22, r4 the channel's controller type (3 GameCube, 2 Classic,
++// 1 Wii Remote + Nunchuk, 0 Wii Remote alone), r5 alt; returns fn_8001D980(0x1F, SURF).
++extern "C" void MLB_ButtonIcon_805D4DE0(CpuContext* ctx) {
++    const uint32_t button = ctx->gpr[3], type = ctx->gpr[4], alt = ctx->gpr[5];
++    if (type == 3 && button < button_icons::kLogicalToGc.size()) {
++        const uint32_t lr = ctx->lr;
++        const uint32_t surf = button_icons::Choose(ctx, button);
++        ctx->lr = lr;
++        if (surf) {
++            ctx->gpr[3] = surf;
++            return;
++        }
++        ctx->gpr[3] = button;
++        ctx->gpr[4] = type;
++        ctx->gpr[5] = alt;
++    }
++    func_805D4DE0(ctx);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x805D4DE0, MLB_ButtonIcon_805D4DE0, "MLB_ButtonIcon_805D4DE0");
++
++// The two GameCube-only pictures (button_icons.h): the SURF is pointed at our picture before the game builds the
++// screen, and the arguments (r3 the object) are put back for the game's function.
++extern "C" void func_80828DAC(CpuContext*);
++extern "C" void func_8060C5B4(CpuContext*);
++
++// 0x80828DAC (fn_1_2B3758): builds a controller panel (r3): the "controller detected" notice and the pause
++// menu's CONTROLLER screen (both show the picture). Its sprite set takes the picture while it is built
++// (checked: restored right after, the CONTROLLER screen still shows ours), so the SURF is the game's again
++// afterwards.
++extern "C" void MLB_ControllerNotice_80828DAC(CpuContext* ctx) {
++    uint32_t args[8];
++    for (int i = 0; i < 8; ++i) args[i] = ctx->gpr[3 + i];
++    const uint32_t lr = ctx->lr;
++    button_icons::PrepareNoticePicture(ctx, args[0]);
++    for (int i = 0; i < 8; ++i) ctx->gpr[3 + i] = args[i];
++    ctx->lr = lr;
++    func_80828DAC(ctx);
++    const uint32_t r3 = ctx->gpr[3];
++    button_icons::FinishNoticePicture();
++    ctx->gpr[3] = r3;
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80828DAC, MLB_ControllerNotice_80828DAC, "MLB_ControllerNotice_80828DAC");
++
++// 0x8060C5B4 (fn_1_96F60): builds the FIELDING SHIFT help of a match (r3). Only this panel uses the GameCube
++// panel's SURF: it stays on our picture until the next build.
++extern "C" void MLB_FieldingShift_8060C5B4(CpuContext* ctx) {
++    uint32_t args[8];
++    for (int i = 0; i < 8; ++i) args[i] = ctx->gpr[3 + i];
++    const uint32_t lr = ctx->lr;
++    button_icons::PrepareShiftPicture(ctx);
++    for (int i = 0; i < 8; ++i) ctx->gpr[3 + i] = args[i];
++    ctx->lr = lr;
++    func_8060C5B4(ctx);
++}
++REGISTER_NATIVE_FUNCTION_AS(0x8060C5B4, MLB_FieldingShift_8060C5B4, "MLB_FieldingShift_8060C5B4");
++
++// 0x80608B40 (fn_1_934EC): builds a match's HUD (r3), the runner boxes with their throw buttons among it. The
++// GameCube row of its icon table holds the player's icons only while it runs (PrepareBases).
++extern "C" void func_80608B40(CpuContext*);
++extern "C" void MLB_MatchHud_80608B40(CpuContext* ctx) {
++    uint32_t args[8];
++    for (int i = 0; i < 8; ++i) args[i] = ctx->gpr[3 + i];
++    const uint32_t lr = ctx->lr;
++    button_icons::PrepareBaseIcons(ctx);
++    for (int i = 0; i < 8; ++i) ctx->gpr[3 + i] = args[i];
++    ctx->lr = lr;
++    func_80608B40(ctx);
++    const uint32_t r3 = ctx->gpr[3];
++    button_icons::FinishBaseIcons();
++    ctx->gpr[3] = r3;
++}
++REGISTER_NATIVE_FUNCTION_AS(0x80608B40, MLB_MatchHud_80608B40, "MLB_MatchHud_80608B40");
++
++// 0x8062F250 (fn_1_B9BFC): sets the throw button of each runner box (r3 the boxes' owner). The GameCube rows of its
++// two icon tables hold the player's icons only while it runs (PrepareRunners).
++extern "C" void func_8062F250(CpuContext*);
++extern "C" void MLB_RunnerBoxes_8062F250(CpuContext* ctx) {
++    uint32_t args[8];
++    for (int i = 0; i < 8; ++i) args[i] = ctx->gpr[3 + i];
++    const uint32_t lr = ctx->lr;
++    button_icons::PrepareRunnerIcons(ctx);
++    for (int i = 0; i < 8; ++i) ctx->gpr[3 + i] = args[i];
++    ctx->lr = lr;
++    func_8062F250(ctx);
++    const uint32_t r3 = ctx->gpr[3];
++    button_icons::FinishRunnerIcons();
++    ctx->gpr[3] = r3;
++}
++REGISTER_NATIVE_FUNCTION_AS(0x8062F250, MLB_RunnerBoxes_8062F250, "MLB_RunnerBoxes_8062F250");
++#endif
+diff --git a/runtime/src/launcher_controls.cpp b/runtime/src/launcher_controls.cpp
+index 5f029c0..d99f212 100644
+--- a/runtime/src/launcher_controls.cpp
++++ b/runtime/src/launcher_controls.cpp
+@@ -6,6 +6,7 @@
+ #include "runtime_config.h"
+ #include "settings_overlay.h"
+ #include "input_bindings.h"
++#include "port_settings_logic.h"
+ #include <aurora/aurora.h>
+ #include <dolphin/pad.h>
+ #include <imgui.h>
+@@ -17,7 +18,9 @@
+ #include <SDL3/SDL_joystick.h>
+ #include <SDL3/SDL_video.h>
+ #include <SDL3/SDL_hints.h>
++#include <SDL3/SDL_timer.h>
+ #include <dolphin/stick_response.hpp>
++#include <dolphin/pad_combo.hpp>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <array>
+@@ -32,8 +35,9 @@
+ namespace launcher_controls {
+ namespace {
+ bool gamepad = false;
+-// A manual PlayStation option also handles DS4Windows' virtual Xbox device.
+-int promptStyle = 1; // 0 automatic, 1 PlayStation, 2 Xbox
++// Automatic follows the controller (Xbox-style names for one SDL does not know); a manual PlayStation option also
++// handles DS4Windows' virtual Xbox device.
++int promptStyle = 0; // 0 automatic, 1 PlayStation, 2 Xbox
+ SDL_JoystickID lastPad = 0;
+ int port = 0;
+ bool keyboardView = false;  // edit keyboard/mouse bindings instead of the pad's
+@@ -42,6 +46,9 @@ std::string notice;
+ int captureGraceFrames = 0;
+ bool waitForRelease = false;
+ ImVec4 captureRect{};  // the binding being captured: clicking it cancels instead of binding the mouse
++screen::Result lastResult = screen::Result::None;  // how the last capture ended, for the game's CONTROLS screen
++// Seconds, without ImGui: the game's CONTROLS screen captures with the same machinery.
++double Now() { return static_cast<double>(SDL_GetTicks()) / 1000.0; }
+ // Hit boxes for the integration probe.
+ std::array<ImVec4, PAD_BUTTON_COUNT> bindingRects{};
+ std::array<ImVec4, PAD_AXIS_COUNT> axisRects{};
+@@ -50,7 +57,7 @@ void LoadPromptStyle() {
+     static bool loaded = false;
+     if (loaded) return;
+     loaded = true;
+-    int value = 1;
++    int value = 0;
+     if (std::ifstream(PromptPath()) >> value; value >= 0 && value <= 2) promptStyle = value;
+ }
+ enum class CaptureKind { None, Button, Key, KeyAxis, Axis };
+@@ -77,39 +84,43 @@ std::string NativeName(uint32_t value, PADButton action = 0) {
+         switch (PADAxisButtonAxis(value)) {
+         case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: return ps ? "L2" : "LT";
+         case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: return ps ? "R2" : "RT";
+-        case SDL_GAMEPAD_AXIS_LEFTX: return negative ? "Stick izq. izquierda" : "Stick izq. derecha";
+-        case SDL_GAMEPAD_AXIS_LEFTY: return negative ? "Stick izq. arriba" : "Stick izq. abajo";
+-        case SDL_GAMEPAD_AXIS_RIGHTX: return negative ? "Stick der. izquierda" : "Stick der. derecha";
+-        case SDL_GAMEPAD_AXIS_RIGHTY: return negative ? "Stick der. arriba" : "Stick der. abajo";
++        case SDL_GAMEPAD_AXIS_LEFTX: return negative ? power_pros_ui::Tr("Stick izq. izquierda", "Left stick left") : power_pros_ui::Tr("Stick izq. derecha", "Left stick right");
++        case SDL_GAMEPAD_AXIS_LEFTY: return negative ? power_pros_ui::Tr("Stick izq. arriba", "Left stick up") : power_pros_ui::Tr("Stick izq. abajo", "Left stick down");
++        case SDL_GAMEPAD_AXIS_RIGHTX: return negative ? power_pros_ui::Tr("Stick der. izquierda", "Right stick left") : power_pros_ui::Tr("Stick der. derecha", "Right stick right");
++        case SDL_GAMEPAD_AXIS_RIGHTY: return negative ? power_pros_ui::Tr("Stick der. arriba", "Right stick up") : power_pros_ui::Tr("Stick der. abajo", "Right stick down");
+         default: break;
+         }
+     }
+     switch (value) {
+-    case SDL_GAMEPAD_BUTTON_SOUTH: return ps ? "Cruz" : "A";
+-    case SDL_GAMEPAD_BUTTON_EAST: return ps ? "Círculo" : "B";
+-    case SDL_GAMEPAD_BUTTON_WEST: return ps ? "Cuadrado" : "X";
+-    case SDL_GAMEPAD_BUTTON_NORTH: return ps ? "Triángulo" : "Y";
+-    case SDL_GAMEPAD_BUTTON_START: return ps ? "OPTIONS" : "Menú";
+-    case SDL_GAMEPAD_BUTTON_BACK: return ps ? "SHARE / CREATE" : "Vista";
+-    case SDL_GAMEPAD_BUTTON_GUIDE: return ps ? "PS" : "Guía";
++    case SDL_GAMEPAD_BUTTON_SOUTH: return ps ? power_pros_ui::Tr("Cruz", "Cross") : "A";
++    case SDL_GAMEPAD_BUTTON_EAST: return ps ? power_pros_ui::Tr("Círculo", "Circle") : "B";
++    case SDL_GAMEPAD_BUTTON_WEST: return ps ? power_pros_ui::Tr("Cuadrado", "Square") : "X";
++    case SDL_GAMEPAD_BUTTON_NORTH: return ps ? power_pros_ui::Tr("Triángulo", "Triangle") : "Y";
++    case SDL_GAMEPAD_BUTTON_START: return ps ? "OPTIONS" : power_pros_ui::Tr("Menú", "Menu");
++    case SDL_GAMEPAD_BUTTON_BACK: return ps ? "SHARE / CREATE" : power_pros_ui::Tr("Vista", "View");
++    case SDL_GAMEPAD_BUTTON_GUIDE: return ps ? "PS" : power_pros_ui::Tr("Guía", "Guide");
+     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return ps ? "L1" : "LB";
+     case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return ps ? "R1" : "RB";
+     case SDL_GAMEPAD_BUTTON_LEFT_STICK: return ps ? "L3" : "LS";
+     case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return ps ? "R3" : "RS";
+-    case SDL_GAMEPAD_BUTTON_DPAD_UP: return "Cruceta arriba";
+-    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return "Cruceta abajo";
+-    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "Cruceta izquierda";
+-    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "Cruceta derecha";
+-    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return "Panel táctil";
++    case SDL_GAMEPAD_BUTTON_DPAD_UP: return power_pros_ui::Tr("Cruceta arriba", "D-pad up");
++    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return power_pros_ui::Tr("Cruceta abajo", "D-pad down");
++    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return power_pros_ui::Tr("Cruceta izquierda", "D-pad left");
++    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return power_pros_ui::Tr("Cruceta derecha", "D-pad right");
++    case SDL_GAMEPAD_BUTTON_TOUCHPAD: return power_pros_ui::Tr("Panel táctil", "Touchpad");
+     default: return ControllerNames::NativeButtonForValue(value).label;
+     }
+ }
+-std::string AxisName(const PADAxisMapping& m) {
+-    if (m.nativeAxis.nativeAxis >= 0)
+-        return NativeName(PADEncodeAxisButton(uint32_t(m.nativeAxis.nativeAxis), m.nativeAxis.sign == AXIS_SIGN_NEGATIVE));
++// A direction read from an axis may also take a button (PADGetAxisComboButton; C stick left + L1 by default).
++std::string AxisName(const PADAxisMapping& m, int32_t combo = -1) {
++    if (m.nativeAxis.nativeAxis >= 0) {
++        std::string name = NativeName(PADEncodeAxisButton(uint32_t(m.nativeAxis.nativeAxis), m.nativeAxis.sign == AXIS_SIGN_NEGATIVE));
++        if (combo >= 0) name += " + " + NativeName(uint32_t(combo));
++        return name;
++    }
+     return m.nativeButton < 0 ? std::string(power_pros_ui::Tr("Sin asignar", "Unassigned")) : NativeName(uint32_t(m.nativeButton));
+ }
+-std::string KeyName(int value) {
++std::string KeyLabel(int value) {
+     if (value == PAD_KEY_INVALID) return power_pros_ui::Tr("Sin asignar", "Unassigned");
+     if (value < -1) return power_pros_ui::Tr("Ratón ", "Mouse ") + std::to_string(-value - 1);
+     const char* name = value < SDL_SCANCODE_COUNT ? SDL_GetScancodeName(SDL_Scancode(value)) : "";
+@@ -146,6 +157,7 @@ void Complete(uint32_t value) {
+         for (uint32_t i = 0; i < count; ++i)
+             if (mappings[i].padButton == ControllerNames::kGameCubeButtons[c.row].padButton) previous = mappings[i].nativeButton;
+         notice = power_pros_ui::Tr("Botón guardado.", "Button saved.");
++        lastResult = screen::Result::Saved;
+         if (value != PAD_NATIVE_BUTTON_DISABLED)
+             for (int i = 0; i < PAD_BUTTON_COUNT; ++i) {
+                 if (i == c.row) continue;
+@@ -154,6 +166,7 @@ void Complete(uint32_t value) {
+                         PADAxisButtonIdentity(mappings[j].nativeButton) == PADAxisButtonIdentity(value)) {
+                         PersistButton(c.port, i, previous);
+                         notice = power_pros_ui::Tr("Se intercambiaron los botones para evitar duplicados.", "The buttons were swapped to avoid duplicates.");
++                        lastResult = screen::Result::Swapped;
+                     }
+             }
+         PersistButton(c.port, c.row, value);
+@@ -162,32 +175,59 @@ void Complete(uint32_t value) {
+         const auto target = ControllerNames::kGameCubeButtons[c.row].padButton;
+         int previous = PAD_KEY_INVALID;
+         for (uint32_t i = 0; keys && i < count; ++i) if (keys[i].padButton == target) previous = keys[i].scancode;
++        lastResult = screen::Result::Saved;
+         for (uint32_t i = 0; keys && i < count; ++i)
+-            if (int(value) != PAD_KEY_INVALID && keys[i].padButton != target && keys[i].scancode == int(value))
++            if (int(value) != PAD_KEY_INVALID && keys[i].padButton != target && keys[i].scancode == int(value)) {
+                 PADSetKeyButtonBinding(c.port, {previous, keys[i].padButton});
++                lastResult = screen::Result::Swapped;
++            }
+         PADSetKeyButtonBinding(c.port, {int(value), target});
+         notice = power_pros_ui::Tr("Tecla guardada; los duplicados se intercambian.", "Key saved; duplicates are swapped.");
+     } else if (c.kind == CaptureKind::KeyAxis) {
+         PADSetKeyAxisBinding(c.port, {int(value), uint16_t(c.row), 1});
+         notice = power_pros_ui::Tr("Dirección guardada.", "Direction saved.");
++        lastResult = screen::Result::Saved;
+     } else if (c.kind == CaptureKind::Axis) {
+-        // Like Dolphin, a stick direction or analog trigger may also come from a plain button.
++        // Like Dolphin, a stick direction or analog trigger may also come from a plain button. The new input
++        // replaces the whole binding: an axis chosen here is marked as chosen on its own, so a C stick left set
++        // back to the right stick does not take the default's L1 again (dolphin/pad_combo.hpp).
+         if (PADIsAxisButton(value))
+             PADSetAxisMapping(c.port, {{int(PADAxisButtonAxis(value)), PADAxisButtonNegative(value) ? AXIS_SIGN_NEGATIVE : AXIS_SIGN_POSITIVE},
+-                                      int(PAD_NATIVE_BUTTON_INVALID), uint16_t(c.row)});
++                                      aurora::pad::kAxisAlone, uint16_t(c.row)});
+         else
+             PADSetAxisMapping(c.port, {{-1, AXIS_SIGN_POSITIVE}, int(value), uint16_t(c.row)});
+         notice = power_pros_ui::Tr("Dirección guardada.", "Direction saved.");
++        lastResult = screen::Result::Saved;
+     }
+     PADSerializeMappings();
+ }
+-void Begin(CaptureKind kind, int row) {
+-    capture = {kind, row, uint32_t(port), 0, false, ImGui::GetTime() + 8};
++void Begin(CaptureKind kind, int row, int seconds = 8) {
++    capture = {kind, row, uint32_t(port), 0, false, Now() + seconds};
+     int index = PADGetIndexForPort(port);
+     if (auto* pad = index >= 0 ? PADGetSDLGamepadForIndex(index) : nullptr) capture.device = SDL_GetGamepadID(pad);
+ }
+ // Cancelling also waits for release, so the Esc/Circle that cancelled does not reach the menu.
+-void Cancel() { capture = {}; waitForRelease = true; captureGraceFrames = 2; }
++void Cancel() {
++    if (capture.kind != CaptureKind::None) lastResult = screen::Result::Cancelled;
++    capture = {}; waitForRelease = true; captureGraceFrames = 2;
++}
++// The Default button: the pad's default layout (saved to Config.toml as the launcher's buttons), or the default keys.
++void RestoreDefaultsNow(bool keyboard) {
++    Cancel();
++    if (keyboard) {
++        PADClearKeyBindings(port);
++        PADSetKeyboardActive(port, true);
++    } else {
++        PADRestoreDefaultMapping(port);
++        uint32_t count = 0;
++        if (auto* mappings = PADGetButtonMappings(port, &count))
++            for (int i = 0; i < PAD_BUTTON_COUNT; ++i)
++                for (uint32_t j = 0; j < count; ++j)
++                    if (mappings[j].padButton == ControllerNames::kGameCubeButtons[i].padButton) PersistButton(port, i, mappings[j].nativeButton);
++    }
++    PADSerializeMappings();
++    notice = power_pros_ui::Tr("Asignaciones predeterminadas restauradas.", "Default assignments restored.");
++}
+ bool Neutral(SDL_Gamepad* pad) {
+     bool neutral = SDL_GetMouseState(nullptr, nullptr) == 0;
+     const bool* keys = SDL_GetKeyboardState(nullptr);
+@@ -203,10 +243,10 @@ void UpdateCapture() {
+     const int index = PADGetIndexForPort(port);
+     if (waitForRelease && Neutral(index >= 0 ? PADGetSDLGamepadForIndex(index) : nullptr)) waitForRelease = false;
+     if (capture.kind == CaptureKind::None) return;
+-    if (ImGui::GetTime() > capture.deadline) { Cancel(); notice = power_pros_ui::Tr("Tiempo agotado; se conserva la asignación.", "Time is up; the assignment is kept."); return; }
++    if (Now() > capture.deadline) { Cancel(); lastResult = screen::Result::TimeUp; notice = power_pros_ui::Tr("Tiempo agotado; se conserva la asignación.", "Time is up; the assignment is kept."); return; }
+     auto* pad = SDL_GetGamepadFromID(capture.device);
+     if (!pad && (capture.kind == CaptureKind::Button || capture.kind == CaptureKind::Axis)) {
+-        Cancel(); notice = power_pros_ui::Tr("El mando se desconectó. Vuelve a conectarlo.", "The controller was disconnected. Connect it again."); return;
++        Cancel(); lastResult = screen::Result::Disconnected; notice = power_pros_ui::Tr("El mando se desconectó. Vuelve a conectarlo.", "The controller was disconnected. Connect it again."); return;
+     }
+     // Only accept input after the press that started the capture is released.
+     if (Neutral(pad)) capture.released = true;
+@@ -221,7 +261,7 @@ void BindingRow(const char* label, CaptureKind kind, int row, const std::string&
+     const bool active = capture.kind == kind && capture.row == row;
+     const std::string text = !active ? bound
+         : std::string(capture.released ? power_pros_ui::Tr("Pulsa la entrada... ", "Press the input... ") : power_pros_ui::Tr("Suelta... ", "Release... ")) +
+-              std::to_string(int(std::ceil(std::max(0.0, capture.deadline - ImGui::GetTime()))));
++              std::to_string(int(std::ceil(std::max(0.0, capture.deadline - Now()))));
+     if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.78f, .40f, .08f, 1));
+     if (ImGui::Button((text + "###b").c_str(), ImVec2(-FLT_MIN, 0))) {
+         if (active) Cancel();
+@@ -274,6 +314,10 @@ template <typename F> void Group(const char* title, F&& body) {
+ }
+ }
+ 
++std::string ButtonName(uint32_t nativeButton, PADButton action) { return NativeName(nativeButton, action); }
++std::string KeyName(int scancode) { return KeyLabel(scancode); }
++namespace { void CaptureEvent(const SDL_Event& e); }
++
+ void HandleEvents(const AuroraEvent* events) {
+     LoadPromptStyle();
+     // Test runners are background processes on Windows. Only the opt-in
+@@ -288,16 +332,22 @@ void HandleEvents(const AuroraEvent* events) {
+             settings_overlay::PrepareLauncherControllers(true);
+         if (ev->type == AURORA_SDL_EVENT) controller_mapping_wizard::HandleSdlEvent(ev->sdl);
+         if (ev->type != AURORA_SDL_EVENT || (SDL_GetKeyboardFocus() == nullptr && !probeInput)) continue;
+-        const auto& e = ev->sdl;
++        CaptureEvent(ev->sdl);
++    }
++}
++namespace {
++// One SDL event for the prompt family and the capture (the launcher's page and the game's CONTROLS screen).
++void CaptureEvent(const SDL_Event& e) {
++    {
+         if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) gamepad = false;
+         if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+             (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && std::abs(int(e.gaxis.value)) > 16000)) {
+             gamepad = true;
+             lastPad = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? e.gbutton.which : e.gaxis.which;
+         }
+-        if (capture.kind == CaptureKind::None) continue;
+-        if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE) { Cancel(); continue; }
+-        if (!capture.released) continue;
++        if (capture.kind == CaptureKind::None) return;
++        if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE) { Cancel(); return; }
++        if (!capture.released) return;
+         if ((capture.kind == CaptureKind::Key || capture.kind == CaptureKind::KeyAxis) &&
+             e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode != SDL_SCANCODE_F10) Complete(e.key.scancode);
+         else if ((capture.kind == CaptureKind::Key || capture.kind == CaptureKind::KeyAxis) && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+@@ -312,11 +362,17 @@ void HandleEvents(const AuroraEvent* events) {
+             Complete(PADEncodeAxisButton(e.gaxis.axis, e.gaxis.value < 0));
+     }
+ }
++}  // namespace
+ bool UsingGamepad() { return gamepad; }
+ bool PlayStationPrompts() {
+     LoadPromptStyle();
+     if (promptStyle != 0) return promptStyle == 1;
+-    auto* pad = SDL_GetGamepadFromID(lastPad);
++    // The pad used last; before any press, the one on the shown player's port.
++    SDL_Gamepad* pad = SDL_GetGamepadFromID(lastPad);
++    if (!pad) {
++        const int index = PADGetIndexForPort(port);
++        pad = index >= 0 ? PADGetSDLGamepadForIndex(static_cast<uint32_t>(index)) : nullptr;
++    }
+     const auto type = pad ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN;
+     return type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
+ }
+@@ -368,22 +424,7 @@ bool Draw() {
+         next(power_pros_ui::Tr("Nombres de botones", "Button names"));
+         if (ImGui::Combo("##Avisos", &promptStyle, power_pros_ui::Tr("Automático\0PlayStation\0Xbox\0", "Automatic\0PlayStation\0Xbox\0"))) std::ofstream(PromptPath()) << promptStyle;
+         next(" ");
+-        if (ImGui::Button(power_pros_ui::Tr("Predeterminado", "Default"), ImVec2(cell, 0))) {
+-            Cancel();
+-            if (keyboard) {
+-                PADClearKeyBindings(port);
+-                PADSetKeyboardActive(port, true);
+-            } else {
+-                PADRestoreDefaultMapping(port);
+-                uint32_t count = 0;
+-                if (auto* mappings = PADGetButtonMappings(port, &count))
+-                    for (int i = 0; i < PAD_BUTTON_COUNT; ++i)
+-                        for (uint32_t j = 0; j < count; ++j)
+-                            if (mappings[j].padButton == ControllerNames::kGameCubeButtons[i].padButton) PersistButton(port, i, mappings[j].nativeButton);
+-            }
+-            PADSerializeMappings();
+-            notice = power_pros_ui::Tr("Asignaciones predeterminadas restauradas.", "Default assignments restored.");
+-        }
++        if (ImGui::Button(power_pros_ui::Tr("Predeterminado", "Default"), ImVec2(cell, 0))) RestoreDefaultsNow(keyboard);
+         ImGui::EndGroup();
+     }
+     controller_mapping_wizard::DrawSetupList();
+@@ -416,15 +457,15 @@ bool Draw() {
+         std::string bound = power_pros_ui::Tr("Sin asignar", "Unassigned");
+         for (uint32_t j = 0; j < count; ++j) {
+             if (mappings && mappings[j].padButton == target) bound = NativeName(mappings[j].nativeButton, target);
+-            if (keys && keys[j].padButton == target) bound = KeyName(keys[j].scancode);
++            if (keys && keys[j].padButton == target) bound = KeyLabel(keys[j].scancode);
+         }
+         BindingRow(label, keyboard ? CaptureKind::Key : CaptureKind::Button, row, bound, &bindingRects[row]);
+     };
+     const auto axis = [&](const char* label, int padAxis) {
+         std::string bound = power_pros_ui::Tr("Sin asignar", "Unassigned");
+         for (uint32_t j = 0; j < axisCount; ++j) {
+-            if (axes && axes[j].padAxis == padAxis) bound = AxisName(axes[j]);
+-            if (keyAxes && keyAxes[j].padAxis == padAxis) bound = KeyName(keyAxes[j].scancode);
++            if (axes && axes[j].padAxis == padAxis) bound = AxisName(axes[j], PADGetAxisComboButton(port, PADAxis(padAxis)));
++            if (keyAxes && keyAxes[j].padAxis == padAxis) bound = KeyLabel(keyAxes[j].scancode);
+         }
+         BindingRow(label, keyboard ? CaptureKind::KeyAxis : CaptureKind::Axis, padAxis, bound, &axisRects[padAxis]);
+     };
+@@ -470,6 +511,19 @@ bool Draw() {
+         }); },
+         [&] { Group(power_pros_ui::Tr("Opciones", "Options"), [&] {
+             if (dead && ImGui::Checkbox(power_pros_ui::Tr("Aplicar zona muerta", "Apply dead zone"), &dead->useDeadzones)) PADSerializeMappings();
++            // [controller] context_face_buttons: in a match B / X by position on PlayStation, Xbox and generic pads
++            // with the default pair (button_icons.cpp FacesSwapped; aurora's dolphin/pad_combo.hpp).
++            bool matchBases = RuntimeConfigFile::ContextFaceButtons(true);
++            if (ImGui::Checkbox(power_pros_ui::Tr("Bases por posición en el partido", "Positional bases in game"), &matchBases))
++                RuntimeConfigFile::SetContextFaceButtons(matchBases);
++            if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
++                ImGui::SetTooltip("%s", power_pros_ui::Tr(
++                    "En el partido, el botón de la derecha (Círculo / B) tira a primera y el de la izquierda (Cuadrado / X) a tercera,\n"
++                    "como en el mando de GameCube. En los menús, Círculo / B sigue volviendo atrás. Solo con la asignación de B y X\n"
++                    "predeterminada: si las cambiaste, quedan como las pusiste.",
++                    "In a match the right button (Circle / B) throws to 1st base and the left one (Square / X) to 3rd, as on the\n"
++                    "GameCube controller. In menus, Circle / B still goes back. Only with the default B and X: if you changed them,\n"
++                    "they stay as you set them."));
+             if (ImGui::Button(testing ? power_pros_ui::Tr("Terminar prueba", "End test") : power_pros_ui::Tr("Probar sticks", "Test sticks"), ImVec2(-FLT_MIN, 0))) testing = !testing;
+             ImGui::PushTextWrapPos(0);
+             ImGui::TextDisabled("%s", testing ? power_pros_ui::Tr("Los sticks ya no mueven el menú. Esc u OPTIONS termina.", "The sticks no longer move the menu. Esc or OPTIONS ends.")
+@@ -497,5 +551,153 @@ bool Draw() {
+     controller_mapping_wizard::Draw();
+     return testing || Capturing() || controller_mapping_wizard::IsActive();
+ }
++
++// ---- The game's CONTROLS screen (launcher_controls.h, screen::) ----------------------------------------
++namespace {
++// A host input in the screen's short English words (port_settings::BindingWord): the screen shows its words
++// with letters of its own, and the game stays in English.
++std::string ScreenNativeWord(uint32_t value, int trigger) {
++    using port_settings::HostKind;
++    const bool ps = PlayStationPrompts();
++    if (value == PAD_NATIVE_BUTTON_DISABLED) return port_settings::BindingWord(HostKind::None, 0, false, ps);
++    if (value == PAD_NATIVE_BUTTON_INVALID) return port_settings::BindingWord(HostKind::Default, 0, false, ps, trigger);
++    if (PADIsAxisButton(value))
++        return port_settings::BindingWord(HostKind::Axis, int(PADAxisButtonAxis(value)), PADAxisButtonNegative(value), ps);
++    return port_settings::BindingWord(HostKind::Button, int(value), false, ps);
++}
++std::string ScreenKeyWord(int value) {
++    if (value == PAD_KEY_INVALID) return "None";
++    if (value < -1) return "Mouse " + std::to_string(-value - 1);
++    const char* name = value < SDL_SCANCODE_COUNT ? SDL_GetScancodeName(SDL_Scancode(value)) : "";
++    return name && *name ? port_settings::KeyWord(name, 14) : "None";
++}
++}  // namespace
++
++namespace screen {
++int Port() { return port; }
++void SetPort(int p) {
++    Cancel();
++    port = std::clamp(p, 0, PAD_MAX_CONTROLLERS - 1);
++    ChooseView();
++}
++bool Keyboard() { return keyboardView; }
++void ChooseView() {
++    settings_overlay::PrepareLauncherControllers();
++    uint32_t count = 0;
++    keyboardView = PADGetButtonMappings(port, &count) == nullptr && PADGetKeyButtonBindings(port, &count) != nullptr;
++}
++std::vector<std::string> Pads() {
++    std::vector<std::string> names;
++    for (uint32_t i = 0; i < PADCount(); ++i) {
++        const char* name = PADGetNameForControllerIndex(i);
++        names.emplace_back(name && *name ? name : "Controller " + std::to_string(i + 1));
++    }
++    return names;
++}
++int Device() {
++    if (keyboardView) return int(PADCount());
++    const int index = PADGetIndexForPort(port);
++    return index >= 0 && index < int(PADCount()) ? index : -1;
++}
++void SetDevice(int choice) {
++    Cancel();
++    if (choice >= 0 && choice < int(PADCount())) {
++        PADSetPortForIndex(uint32_t(choice), port);
++        PADSerializeMappings();
++        keyboardView = false;
++    } else if (choice == int(PADCount())) {
++        keyboardView = true;
++        uint32_t count = 0;
++        if (!PADGetKeyButtonBindings(port, &count)) { PADSetKeyboardActive(port, true); PADSerializeMappings(); }
++    }
++}
++int PromptStyle() { LoadPromptStyle(); return promptStyle; }
++void SetPromptStyle(int style) {
++    LoadPromptStyle();
++    promptStyle = std::clamp(style, 0, 2);
++    std::ofstream(PromptPath()) << promptStyle;
++}
++bool HasBindings() {
++    uint32_t count = 0;
++    return keyboardView ? PADGetKeyButtonBindings(port, &count) != nullptr : PADGetButtonMappings(port, &count) != nullptr;
++}
++std::string ButtonWord(int row) {
++    if (row < 0 || row >= PAD_BUTTON_COUNT) return "None";
++    const auto target = ControllerNames::kGameCubeButtons[row].padButton;
++    const int trigger = target == PAD_TRIGGER_L ? 1 : target == PAD_TRIGGER_R ? 2 : 0;
++    uint32_t count = 0;
++    if (keyboardView) {
++        if (auto* keys = PADGetKeyButtonBindings(port, &count))
++            for (uint32_t j = 0; j < count; ++j)
++                if (keys[j].padButton == target) return ScreenKeyWord(keys[j].scancode);
++        return "None";
++    }
++    if (auto* mappings = PADGetButtonMappings(port, &count))
++        for (uint32_t j = 0; j < count; ++j)
++            if (mappings[j].padButton == target) return ScreenNativeWord(mappings[j].nativeButton, trigger);
++    return "None";
++}
++std::string AxisWord(int padAxis) {
++    uint32_t count = 0;
++    if (keyboardView) {
++        if (auto* keyAxes = PADGetKeyAxisBindings(port, &count))
++            for (uint32_t j = 0; j < count; ++j)
++                if (keyAxes[j].padAxis == padAxis) return ScreenKeyWord(keyAxes[j].scancode);
++        return "None";
++    }
++    if (auto* axes = PADGetAxisMappings(port, &count))
++        for (uint32_t j = 0; j < count; ++j) {
++            if (axes[j].padAxis != padAxis) continue;
++            const PADAxisMapping& m = axes[j];
++            if (m.nativeAxis.nativeAxis >= 0) {
++                std::string word = port_settings::BindingWord(port_settings::HostKind::Axis, m.nativeAxis.nativeAxis,
++                                                              m.nativeAxis.sign == AXIS_SIGN_NEGATIVE, PlayStationPrompts());
++                // "RS Left + L1": the button the direction also takes (C stick left by default).
++                if (const int32_t combo = PADGetAxisComboButton(port, PADAxis(padAxis)); combo >= 0)
++                    word += " + " + ScreenNativeWord(uint32_t(combo), 0);
++                return word;
++            }
++            return m.nativeButton < 0 ? std::string("None") : ScreenNativeWord(uint32_t(m.nativeButton), 0);
++        }
++    return "None";
++}
++bool BeginButton(int row, int seconds) {
++    if (row < 0 || row >= PAD_BUTTON_COUNT || !HasBindings()) return false;
++    Begin(keyboardView ? CaptureKind::Key : CaptureKind::Button, row, seconds);
++    return true;
++}
++bool BeginAxis(int padAxis, int seconds) {
++    if (padAxis < 0 || padAxis >= PAD_AXIS_COUNT || !HasBindings()) return false;
++    Begin(keyboardView ? CaptureKind::KeyAxis : CaptureKind::Axis, padAxis, seconds);
++    return true;
++}
++bool CaptureActive() { return capture.kind != CaptureKind::None; }
++int SecondsLeft() {
++    return capture.kind == CaptureKind::None ? 0 : int(std::ceil(std::max(0.0, capture.deadline - Now())));
++}
++bool Busy() { return capture.kind != CaptureKind::None || waitForRelease || captureGraceFrames > 0; }
++void Cancel() {
++    if (capture.kind != CaptureKind::None) launcher_controls::Cancel();
++}
++void Tick() {
++    LoadPromptStyle();
++    UpdateCapture();
++}
++Result TakeResult() {
++    const Result r = lastResult;
++    lastResult = Result::None;
++    return r;
++}
++void RestoreDefaults() { RestoreDefaultsNow(keyboardView); }
++PADDeadZones* DeadZones() { return keyboardView ? nullptr : PADGetDeadZones(port); }
++PADStickResponse* Response() { return PADGetStickResponse(port); }
++void Save() { PADSerializeMappings(); }
++void HandleCaptureEvents(const AuroraEvent* events) {
++    LoadPromptStyle();
++    if (!events) return;
++    for (auto* ev = events; ev->type != AURORA_NONE; ++ev)
++        if (ev->type == AURORA_SDL_EVENT && SDL_GetKeyboardFocus() != nullptr) CaptureEvent(ev->sdl);
++}
++}  // namespace screen
+ #include "../tests/launcher_controls_probe.inc"
+ }

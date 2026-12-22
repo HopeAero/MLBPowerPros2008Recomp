@@ -2,6 +2,66 @@
 
 Estado para la próxima sesión o IA. Se sobrescribe al cerrar cada tanda de trabajo; el historial está en `git log -p docs/traspaso.md`. Las secciones de abajo son notas por fase de sesiones anteriores.
 
+## PORT SETTINGS: los ajustes del launcher dentro del juego (15 de diciembre de 2026, rama `port-settings`, en curso)
+
+- **Diseño y plan:** `docs/superpowers/specs/2026-12-15-ajustes-en-el-juego-design.md` y
+  `docs/superpowers/plans/2026-12-15-port-settings.md`. El registro de avance y las decisiones están en
+  `.superpowers/sdd/2026-12-15-port-settings/progress.md`.
+- **Parche `wiicompiled-port-settings`**, último de la cadena (después de `wiicompiled-tex-copy-filter` y
+  `wiicompiled-present-mailbox`):
+  - El modelo de opciones del launcher (`SettingsModel` en `launcher.cpp`) lo usan el launcher y la pantalla del
+    juego.
+  - La pantalla del juego vuelve a incluir `launcher_settings.inc`, con `Art{}` vacío: panel sin marco y con todas
+    las pestañas menos HERRAMIENTAS.
+  - Se abre con F1, Guide o L3 + R3 (Vista+Menú filtraba un botón al juego) (`port_settings.h`, enganchado en `settings_overlay::HandleEvents`/`Draw`).
+  - `port_settings_logic.h` dice cuándo se aplica cada opción (Ahora / Próximo partido / Temporada nueva / Al
+    reiniciar); las de «Ahora» las vuelve a leer `settings_overlay::ApplyLiveSettings()`.
+  - Al cerrar con cambios que piden reiniciar, ofrece «Reiniciar ahora / Más tarde / Volver».
+  - «Volver al launcher» (Vista / F2) relanza el juego con `WIICOMPILED_FORCE_LAUNCHER=1`.
+  - El aviso de la primera vez dura 6 s y después escribe `[ui] settings_hint_shown`.
+  - Test: `mkw_port_settings_tests` y `mkw_runtime_config_tests`.
+- **Probado en PC** (teclas reales; capturas en `local/tmp/season`):
+  - Se abre con F1, en el menú y en un partido.
+  - FSR y Forzar 16:9 cambian en vivo.
+  - Al cambiar MSAA aparece el diálogo de reinicio; también se probó el diálogo de volver al launcher.
+  - Cambiar el idioma reconstruye la pantalla en la misma pestaña y fila.
+  - El aviso sale una sola vez.
+  - El launcher queda igual píxel a píxel (`local/analysis/port-settings/before` y `after3`) y
+    `tools/test-launcher.ps1` pasa.
+- **Límites:**
+  - No hay pausa real: la pantalla y el juego se dibujan en el mismo hilo del invitado, así que solo se bloquea la
+    entrada y un partido sigue corriendo detrás.
+  - Sombras, público, cámara de jugada y reflejos los lee `gfx_options.cpp` una sola vez, así que van «al
+    reiniciar».
+  - Guide y Vista+Menú no se probaron con un mando físico.
+- **Botón 13 del menú principal** (`hle/mlb/mainmenu_port.cpp`, 10 natives nuevas, máscara de A en `two_way.cpp`):
+  - PORT SETTINGS va centrado en una 4.ª fila. Abajo desde la fila 3 entra, arriba vuelve al botón de origen y A
+    abre la pantalla.
+  - Las filas suben y los botones se escalan a 0,8.
+  - La etiqueta es provisional: repinta la celda DISPLAY STYLE del atlas con `season_glyphs.inc`.
+  - Probado con capturas en 16:9 y 4:3, entrando y saliendo de Exhibition y Shop. Los detalles están en
+    `local/analysis/mainmenu-button/implementacion.md`, y la ingeniería inversa en `docs/ingenieria-inversa.md`
+    («Menú principal»).
+  - `port_settings::Open()` solo deja una petición, que `Draw()` atiende (un solo hilo).
+- **Decomp:** `fn_1_CF4F0` (armado) al 93,6 % y `fn_1_CE758` (cuadro) al 89,4 %, con las paredes clasificadas en la
+  base. Se exportaron al repo privado (commit `066bdc2`, rama `decomp-setup-new-device`).
+- **Falta:**
+  - El arte de Gemini para la etiqueta: el usuario lo deja en `tools/assets/mainmenu_port_settings.png`, y un script
+    lo pasa a `mainmenu_port_label.inc`.
+  - El brillo periódico y el bamboleo de la etiqueta del botón 13.
+  - La revisión final y el commit (con permiso).
+
+## Fondo borroso bajo los carteles y el marcador de outs (14 de diciembre de 2026, sin commit)
+
+- **Causa:** el juego pasa el filtro vertical 10/43/10 a todas sus copias a textura (las de 512 × 480 en cada cuadro
+  y las de 128 × 64 de los carteles), y luego las redibuja sobre el campo. «Disable copy filter» (activada por
+  defecto) solo llegaba a `GXCopyDisp`.
+- **Arreglo:** parche nuevo `wiicompiled-tex-copy-filter` (último de la cadena): `GXCopyTex` respeta la opción, como
+  Dolphin. La cadena reconstruida es igual al árbol de trabajo y la comprobación inversa del parche pasa. El partido
+  automático corre a 60 FPS.
+- **Falta:** que el usuario lo confirme en una jugada con la cámara de fildeo que maneja él (F10 → Graphics →
+  «Disable copy filter» para comparar). Después: commit, `roadmap.json` y publicar la página.
+
 ## Tearing en pantalla completa (15 de diciembre de 2026, sin commit)
 
 - **Causa:** Aurora nunca activa V-Sync y en D3D12/D3D11 presentaba en `Immediate` (tearing en pantalla completa;

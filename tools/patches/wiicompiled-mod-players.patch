@@ -147,10 +147,10 @@ index 9f44520..436892b 100644
      constexpr uint32_t kRetailMem2Heap = 0x033E0000 - 0x800;  // the heap keeps at least its retail size
      if (high <= low || arena <= low || arena - low < kRetailMem2Heap || !Memory::Contains(arena, kArenaBytes)) {
 diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
-index 2b9eaa4..eaaff4f 100644
+index 0c4d639..76415a4 100644
 --- a/runtime/src/launcher.cpp
 +++ b/runtime/src/launcher.cpp
-@@ -1365,7 +1365,8 @@ Result Run(int argc, char** argv) {
+@@ -1595,7 +1595,8 @@ SettingsModel::SettingsModel(bool inGameScreen) : inGame(inGameScreen) {
          if (m.riivolution) contents += std::string(contents.empty() ? "" : ", ") + "Riivolution";
          if (m.project) contents += std::string(contents.empty() ? "" : ", ") + Tr("paquetes de project.bin", "project.bin packages");
          if (m.roster) contents += std::string(contents.empty() ? "" : ", ") + Tr("roster de PowerUp (todos los modos, también MLB Life)", "PowerUp roster (every mode, MLB Life too)");

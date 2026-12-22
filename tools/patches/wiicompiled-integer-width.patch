@@ -1,0 +1,21 @@
+diff --git a/aurora-main/lib/window.cpp b/aurora-main/lib/window.cpp
+index c73ad5e..315667c 100644
+--- a/aurora-main/lib/window.cpp
++++ b/aurora-main/lib/window.cpp
+@@ -558,6 +558,16 @@ AuroraWindowSize get_window_size() {
+     fb_h = scaledH;
+   }
+ 
++  // The internal width is a whole multiple of the game's framebuffer width. Games copy parts of the
++  // EFB and draw them back at their logical pixel edges (MLB's scoreboard and card render-to-texture
++  // corner); with a fractional horizontal scale (16:9 at 1.5x is 1408 / 640 = 2.2) such an edge falls
++  // inside a pixel and leaves a one-pixel seam where the restore does not reach. The picture is still
++  // shown at the same aspect; only the number of horizontal samples changes.
++  if (baseW > 0 && fb_w != native_fb_w) {
++    const int multiple = std::max(1, static_cast<int>(std::lround(static_cast<float>(fb_w) / static_cast<float>(baseW))));
++    fb_w = multiple * static_cast<int>(baseW);
++  }
++
+   const float scale = SDL_GetWindowDisplayScale(g_window);
+   return {
+       .width = static_cast<uint32_t>(width),
