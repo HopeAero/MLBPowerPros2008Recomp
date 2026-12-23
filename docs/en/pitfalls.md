@@ -34,3 +34,6 @@ Silent or misleading failures of the working environment, one dated line per pit
 - **2026-12-13 · A native for a function the generated code calls directly does not run:** `0x80B6F00C` (Season match setup) registered with `REGISTER_NATIVE_FUNCTION_AS` never ran: its callers call it without going through the native table. Before hooking a function, check with a log line that the native runs; if not, hook a function that does go through the table (here `GetStadiumFiles`, `0x80C7AF48`, already replaced).
 - **2026-12-13 · Loading a picture into an already built node again stops it drawing:** calling `0x8001DFB8` (load a SURF into a picture node) on a row the screen already loaded makes the row disappear, even with correct descriptors (even the game's own SURF). New HOME STADIUM rows are built from scratch, one load per node.
 - **2026-12-13 · Probe presses in lists:** in HOME STADIUM (and other repeating lists) a 60 ms press moves the cursor two cells; `hold:down:40` moves one.
+- **2026-12-23 · A NuGet security advisory can break the translator overnight:** `TreatWarningsAsErrors` turned `NU1903`
+  into an error, and the payload and every new Linux install stopped building. Package advisories now only warn
+  (`wiicompiled-translator-yamldotnet`); when one shows up, update the package and compare the translator's output.

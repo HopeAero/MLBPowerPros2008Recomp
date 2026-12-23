@@ -1,0 +1,22 @@
+diff --git a/translator/src/Translator.Cli/Translator.Cli.csproj b/translator/src/Translator.Cli/Translator.Cli.csproj
+index 6543c9f..f0ccea3 100644
+--- a/translator/src/Translator.Cli/Translator.Cli.csproj
++++ b/translator/src/Translator.Cli/Translator.Cli.csproj
+@@ -6,6 +6,8 @@
+     <ImplicitUsings>enable</ImplicitUsings>
+     <Nullable>enable</Nullable>
+     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
++    <!-- A new advisory about a pinned package warns; it must not stop a player's install (Linux builds this). -->
++    <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+     <ServerGarbageCollection>true</ServerGarbageCollection>
+     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+     <VersionPrefix>0.5.0</VersionPrefix>
+@@ -19,7 +21,7 @@
+   </ItemGroup>
+ 
+   <ItemGroup>
+-    <PackageReference Include="YamlDotNet" Version="15.1.2" />
++    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+   </ItemGroup>
+ 
+ </Project>
