@@ -1,0 +1,432 @@
+Revert codes for the AR code sheet (MLB Power Pros 2008, RL8E54)
+Each block writes the game's original values back. Turn a code off first, then turn on its revert
+block for a moment. Lines that write live game state (stats, items, money, scores, settings in
+memory) have no fixed original and are listed under the block, not in it.
+
+== Game Settings > Ballpark Select
+(nothing to revert: every line is live game state)
+
+== Game Settings > Day/Night
+(nothing to revert: every line is live game state)
+
+== Game Settings > Weather
+(nothing to revert: every line is live game state)
+
+== Game Settings > Extra Inning Rule
+(nothing to revert: every line is live game state)
+
+== Game Settings > Innings
+(nothing to revert: every line is live game state)
+
+== Game Settings > Mercy Rule
+(nothing to revert: every line is live game state)
+
+== In-Game > Home Score
+(nothing to revert: every line is live game state)
+
+== In-Game > Opponent Score
+(nothing to revert: every line is live game state)
+
+== In-Game > Special Bats (work in progress)
+(nothing to revert: every line is live game state)
+
+== In-Game > Best Try for Hitters
+(nothing to revert: every line is live game state)
+
+== In-Game > Custom Arm Strength (only at 15)
+04D11B54 43020000
+04D11B94 43020000
+04D11BD4 43030000
+
+== In-Game > Custom Run Speed (only at 15)
+04E6B0A4 3E16872B
+
+== In-Game > Stretch Only
+046F0A4C 38800000
+046F1964 38800000
+046F2B78 38800000
+
+== Success Mode: Events > Dr. Goodjob
+0474D330 3B3922F8
+0474D340 3B800000
+0474D390 2C1C0044
+00D8250A 00000002
+00D82516 00000001
+04D82D10 400032AA
+
+== Success Mode: Events > Jaw Part-Time Job + Dog (Right) + Surprise Bag
+0474D330 3B3922F8
+0474D340 3B800000
+0474D390 2C1C0044
+00D82522 0000001E
+   not included (no fixed original): line 5 0x8031A078, line 6 0x8031A079, line 7 0x8031A07A, line 8 0x8031A07B, line 9 0x81039820
+
+== Success Mode: Events > Mysterious Stone + Always Lucky + Focus Stone 2
+0474D330 3B3922F8
+0474D340 3B800000
+0474D390 2C1C0044
+00D8261E 0000000A
+04835B00 542B073E
+04835B04 7C2C0B78
+04835B08 216BFF30
+04835B0C 7C21596E
+04835B10 7C0802A6
+04835B14 7D8B6378
+04835B18 900C0004
+04835B1C 4B8F3D85
+04835B20 80040F54
+04835B24 3F6080D1
+04835B28 7C7E1B78
+04835B2C 7C9F2378
+047521AC 7C661B78
+04835B40 3CC080DB
+04835B44 5400103A
+04835B48 38C6BE30
+04835B4C 7CC6002E
+04835B50 7CC903A6
+04835B54 4E800420
+04835B58 38000023
+04835B5C 90040E10
+04835B60 4800036C
+04835B64 7FE5FB78
+04835B68 38800000
+04835B6C 4BFF9A99
+04835B70 4800035C
+04835B74 C01B0044
+04835B78 D0040E00
+04750C84 2C1F0064
+04835B84 D0040E00
+
+== Success Mode: Events > Fountain Ghost + Always Star
+0474D330 3B3922F8
+0474D340 3B800000
+0474D390 2C1C0044
+00D823BA 00000014
+00D823C6 0000001E
+00D823D2 00000028
+00D823DE 00000032
+00D823EA 0000003C
+04835B40 3CC080DB
+04835B44 5400103A
+04835B48 38C6BE30
+04835B4C 7CC6002E
+04835B50 7CC903A6
+04835B54 4E800420
+04835B58 38000023
+04835B5C 90040E10
+04835B60 4800036C
+04835B64 7FE5FB78
+04835B68 38800000
+04835B6C 4BFF9A99
+04835B70 4800035C
+04835B74 C01B0044
+04835B78 D0040E00
+04750C84 2C1F0064
+04835B88 48000344
+
+== Success Mode: Events > Legendary Cave + Always Sparkplug
+0474D330 3B3922F8
+0474D340 3B800000
+0474D390 2C1C0044
+00D8238A 00000014
+00D82396 0000001E
+00D823A2 00000028
+00D823AE 00000032
+04835B40 3CC080DB
+04835B44 5400103A
+04835B48 38C6BE30
+04835B4C 7CC6002E
+04835B50 7CC903A6
+04835B54 4E800420
+04835B58 38000023
+04835B5C 90040E10
+04835B60 4800036C
+04835B64 7FE5FB78
+04835B68 38800000
+04835B6C 4BFF9A99
+04835B70 4800035C
+04835B74 C01B0044
+04835B78 D0040E00
+04750C84 2C1F0064
+04835B80 C01B0068
+
+== Success Mode: Events > Always Good Morale from Movies / Good Pace from CD
+047521A8 480B906D
+
+== Success Mode: Events > Steak Lady Part-Time Job Random Event
+0474D330 3B3922F8
+0474D340 3B800000
+0474D390 2C1C0044
+00D82552 00000028
+
+== Success Mode: Events > Sittch Lake: Always Blue Ability + Good Sense
+047522D8 7C651B78
+04835BB0 801F0E24
+04835BB4 540007FF
+04835BB8 41820014
+04835BBC C03F0110
+04835BC0 C01B0074
+04835BC4 EC010032
+04752268 7C651B78
+04835C40 C03F0110
+04835C44 C01B0074
+04835C48 EC010032
+04835C4C D01F0110
+04835C50 C05F0114
+04835C54 38000000
+04835C58 C03B0078
+04835C5C C01B008C
+04835C60 EC42082A
+04835C64 D01F0118
+04835C68 C03B0004
+04835C6C D05F0114
+
+== Success Mode: Events > Frank: Always Blue Ability
+047522DC 807E003C
+04835BD0 38000000
+04835BD4 C03B0078
+04835BD8 38610090
+04835BDC C01B007C
+04835BE0 EC42082A
+04835BE4 D01F0118
+04835BE8 C03B0080
+04835BEC D05F0114
+04835BF0 C05B0084
+04835BF4 981F0F61
+04835BF8 C07B0088
+04835BFC 4BD86775
+04835C00 7C641B78
+04835C04 387F0DC0
+04835C08 4BD4EB65
+04835C0C 480002C0
+04835C10 C01B006C
+04835C14 38610080
+04835C18 D0040E00
+04835C1C 38850160
+04835C20 C03B0070
+04835C24 4B82D8F9
+04835C28 387F0110
+04835C2C 38810080
+04835C30 4BD4EB3D
+04835C34 801F0E24
+
+== Success Mode: Events > Sittch Water Spider: 76% Blue Stars
+047521C4 7FC3F378
+04835D80 4BD865F1
+04835D84 7C641B78
+04835D88 387F0DC0
+04835D8C 4BD4E9E1
+04835D90 38000000
+04835D94 981F0F61
+04835D98 48000134
+04835D9C C03B0004
+04835DA0 38610010
+04835DA4 C05B009C
+04835DA8 FC600890
+04835DAC 4BD865C5
+04835DB0 7C651B78
+04835DB4 38610020
+04835DB8 38990160
+04835DBC 4B82D495
+04835DC0 387F0110
+04835DC4 38810020
+04835DC8 4BD4E9A5
+04835DCC 801F0E24
+04835DD0 540007FF
+
+== Success Mode: Events > Tom's Pitching Machine: Forced Event + Always Blue Ability
+0474D330 3B3922F8
+0474D340 3B800000
+0474D390 2C1C0044
+00D822FA 00000032
+00D82306 0000003C
+00D82312 00000046
+00D8231E 00000050
+00D8232A 0000005A
+047522E4 4BFFE961
+04835DE0 EC010032
+04835DE4 D01F0110
+04835DE8 C01B00A0
+04835DEC 38000000
+04835DF0 D01F0118
+04835DF4 981F0F61
+04835DF8 480000D4
+04835DFC 38600001
+04835E00 38000023
+04835E04 98640F62
+04835E08 90040E10
+04835E0C 480000C0
+04835E10 38600000
+04835E14 38000080
+04835E18 98640F61
+04835E1C 90040E18
+04835E20 480000AC
+04835E24 38000000
+04835E28 98040F61
+04835E2C 90040E18
+
+== Success Mode: Events > TV Thief: Restaurant, Catch, Blue Ability, Clutch
+0474D330 3B3922F8
+0474D340 3B800000
+0474D390 2C1C0044
+00D824F2 0000000A
+00D824FE 0000000A
+047521B0 7FC3F378
+04835CD0 38610050
+04835CD4 D01F0E00
+04835CD8 38990160
+04835CDC C03B0070
+04835CE0 4B82D83D
+04835CE4 387F0110
+04835CE8 38810050
+04835CEC 4BD4EA81
+04835CF0 C0BB0074
+047527AC A09F0002
+04835CB0 7C641B78
+04835CB4 387F0DC0
+04835CB8 4BD4EAB5
+04835CBC 48000210
+04835CC0 4B7DB2CD
+04835CC4 38802061
+04835CC8 4B7EA58D
+04835CCC C01B006C
+047521D0 48000AC4
+04835C80 FC400890
+04835C84 C07B0090
+04835C88 38610070
+04835C8C 4BD866E5
+04835C90 7C641B78
+04835C94 387F0DC0
+04835C98 4BD4EAD5
+04835C9C 48000230
+04835CA0 FC400890
+047522E0 7FA4EB78
+04835D10 FC400890
+04835D14 ECA60172
+04835D18 C01B008C
+04835D1C EC841828
+04835D20 D0BF0110
+04835D24 FC600890
+04835D28 D09F0114
+04835D2C D01F0118
+04835D30 981F0F61
+04835D34 4BD8663D
+04835D38 7C641B78
+04835D3C 387F0DC0
+04835D40 4BD4EA2D
+04835D44 48000188
+04835D48 4B7DB245
+04835D4C 38802062
+04835D50 4B7EA505
+04835D54 C01B006C
+04835D58 387F0110
+04835D5C D01F0E00
+04835D60 38990160
+04835D64 4BD4EA09
+04835D68 C03B0004
+04835D6C 38610030
+04835D70 C01B0098
+04835D74 FC400890
+04835D78 D01F0118
+04835D7C FC600890
+04835F08 7FE5FB78
+04835F0C 4BFF96F9
+04835F10 81410000
+04835F14 7D4B5378
+04835F18 4B8F39D5
+04835F1C 800A0004
+04835F20 7C0803A6
+04835F24 7D415378
+04835F28 4E800020
+
+== Success Mode: Gameplay > Always Genius
+0475AE1C 40820030
+
+== Success Mode: Gameplay > Gamble Always Wins
+04835B90 386100A0
+04835B94 D0040E00
+04835B98 38850160
+04835B9C C03B0070
+04835BA0 4B82D97D
+04835BA4 387F0110
+047841FC 88040237
+0477B878 40800064
+
+== Success Mode: Gameplay > Successful Workout (5/5)
+0473EFFC 3BC00000
+0473F000 38600063
+
+== Success Mode: Gameplay > Pitcher Batting in Success
+(nothing to revert: every line is live game state)
+
+== Success Mode: Gameplay > Gambler's Ring from Surprise Bag
+04762E64 480A83B1
+
+== Success Mode: Gameplay > Secrets of Hitting from Surprise Bag
+04762E64 480A83B1
+
+== Success Mode: Gameplay > Secrets of Defense from Surprise Bag
+04762E64 480A83B1
+
+== Success Mode: Gameplay > Legendary Players of Baseball from Surprise Bag
+04762E64 480A83B1
+
+== Success Mode: Gameplay > Glove Wax from Surprise Bag
+04762E64 480A83B1
+
+== Success Mode: Gameplay > Bat Wax from Surprise Bag
+04762E64 480A83B1
+
+== Success Mode: Gameplay > Spikes Wax from Surprise Bag
+04762E64 480A83B1
+
+== Success Mode: Player Stats > Abilities
+(nothing to revert: every line is live game state)
+
+== Success Mode: Player Stats > Good Sense
+(nothing to revert: every line is live game state)
+
+== Success Mode: Player Stats > Hot Zones
+(nothing to revert: every line is live game state)
+
+== Success Mode: Player Stats > Max Experience
+(nothing to revert: every line is live game state)
+
+== Success Mode: Player Stats > Practice Level
+(nothing to revert: every line is live game state)
+
+== Success Mode: Player Stats > Original Pitch
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Carryover Bar
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Emily Affection
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Energy
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Lucy Affection
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Manager Evaluation
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Money
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Patty Affection
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Scout Evaluation
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Vitality
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Free Time Commands
+(nothing to revert: every line is live game state)
+
+== Success Mode: Status & Relationships > Items
+(nothing to revert: every line is live game state)
