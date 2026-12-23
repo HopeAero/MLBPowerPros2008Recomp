@@ -103,18 +103,18 @@ index bb2abe0..f94d5b8 100644
                  if (at_ < s_.size() && s_[at_] == ',') { ++at_; continue; }
                  if (at_ < s_.size() && s_[at_] == '}') return ++at_, true;
 diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
-index 9c6d739..82fba20 100644
+index 76415a4..ea4394d 100644
 --- a/runtime/src/launcher.cpp
 +++ b/runtime/src/launcher.cpp
-@@ -33,6 +33,7 @@
+@@ -42,6 +42,7 @@
  #include <algorithm>
  #include <array>
- #include <chrono>
+ #include <atomic>
 +#include <cerrno>
+ #include <chrono>
  #include <cmath>
  #include <cstdlib>
- #include <cstring>
-@@ -48,8 +49,12 @@
+@@ -58,8 +59,12 @@
  #include <windows.h>
  #include <shellapi.h>
  #else
@@ -127,7 +127,7 @@ index 9c6d739..82fba20 100644
  #endif
  #include <optional>
  
-@@ -452,6 +457,30 @@ constexpr const char* kRosterEditorPage =
+@@ -481,6 +486,30 @@ constexpr const char* kRosterEditorPage =
  
  #if defined(_WIN32)
  std::wstring Quoted(const std::filesystem::path& path) { return L"\"" + path.wstring() + L"\""; }
@@ -158,7 +158,7 @@ index 9c6d739..82fba20 100644
  #endif
  
  // PowerUp+ ships next to the game in powerupplus/ (tools/powerupplus.ps1 -Publish). It runs in its
-@@ -521,6 +550,71 @@ void OpenRosterEditor() {
+@@ -550,6 +579,71 @@ void OpenRosterEditor() {
      const fs::path page = data / "abrir.html";
      std::ofstream(page, std::ios::binary | std::ios::trunc) << kRosterEditorPage;
      ShellExecuteW(nullptr, L"open", page.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -230,7 +230,7 @@ index 9c6d739..82fba20 100644
  #endif
  }
  
-@@ -544,7 +638,20 @@ void OpenStudio(const wchar_t* exe) {
+@@ -573,7 +667,20 @@ void OpenStudio(const wchar_t* exe) {
                                mods::Directory().wstring() + L"\" --game \"" + std::wstring(self) + L"\"";
      ShellExecuteW(nullptr, L"open", studio.wstring().c_str(), args.c_str(), exeDir->wstring().c_str(), SW_SHOWNORMAL);
  #else
@@ -252,7 +252,7 @@ index 9c6d739..82fba20 100644
  #endif
  }
  void OpenTextureStudio() { OpenStudio(L"TextureStudio.exe"); }
-@@ -561,6 +668,8 @@ void OpenSavesFolder(const std::vector<mods::Mod>& all) {
+@@ -590,6 +697,8 @@ void OpenSavesFolder(const std::vector<mods::Mod>& all) {
      std::filesystem::create_directories(dir, ec);
  #if defined(_WIN32)
      ShellExecuteW(nullptr, L"open", dir.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -261,7 +261,7 @@ index 9c6d739..82fba20 100644
  #endif
  }
  
-@@ -572,6 +681,8 @@ void OpenModsFolder() {
+@@ -601,6 +710,8 @@ void OpenModsFolder() {
      if (!std::filesystem::exists(readme, ec)) std::ofstream(readme, std::ios::binary) << kModsReadme;
  #if defined(_WIN32)
      ShellExecuteW(nullptr, L"open", dir.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -270,8 +270,8 @@ index 9c6d739..82fba20 100644
  #endif
  }
  
-@@ -1289,10 +1400,15 @@ Result Run(int argc, char** argv) {
-     std::vector<std::string> modHelp;
+@@ -1527,10 +1638,15 @@ SettingsModel::SettingsModel(bool inGameScreen) : inGame(inGameScreen) {
+     installedMods = mods::Discover();
      modHelp.reserve(installedMods.size());
      Tab modsTab{"MODS", {}, installedMods.empty()
 -                                ? Tr("Todavía no hay mods instalados. Ponlos en la carpeta mods (HERRAMIENTAS > "
@@ -289,8 +289,8 @@ index 9c6d739..82fba20 100644
 +                                            "OPEN MODS FOLDER)."))
                                  : nullptr};
      // The first row says whose saves the game will use; it follows the roster mods switched on here.
-     std::vector<mods::Mod> currentMods = installedMods;
-@@ -1313,7 +1429,9 @@ Result Run(int argc, char** argv) {
+     currentMods = installedMods;
+@@ -1546,7 +1662,9 @@ SettingsModel::SettingsModel(bool inGameScreen) : inGame(inGameScreen) {
                                 {saveSet()}, 0, false, kOpenSavesFolder});
      Tab toolsTab{Tr("HERRAMIENTAS", "TOOLS"), {}};
      toolsTab.options.push_back({Tr("ABRIR CARPETA DE MODS", "OPEN MODS FOLDER"), kModsHelp, {Tr("Abrir", "Open")}, 0, false, kOpenModsFolder});
