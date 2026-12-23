@@ -1824,6 +1824,39 @@ Static check against the RL8E54 code, relocated tables and packs. `C` is the cha
 - **Outline and reflections.** `0x80060B68` → `0x800614A8` → `0x80061150` draws the meshes including the black outline hulls (materials counted from zero, Up cap 1/4, helmet 3/4, Middle cap 2/3, helmet 0/1). Long and Long2 omit them. `0x806DB730` selects the two-pass handler from `0x8000C8E0` for indices 0, 3, 4 and 16. Its second pass (`0x8000C968` → `0x8000CD0C`) draws reflections. The default handler from `0x80060ABC` has one pass.
 - **Shadow.** `0x806DA22C` uses a round shadow or the body and hand/glove projectors (`0x8000F400`). The second submesh of the Common body shadow (`0x400004E8`) uses joint 17. H has no separate projector. Drawing another PJ7M with the head matrix and palette remains untested in game.
 
+### The look record and the swappable pieces (2026-12-22)
+
+Decompiled to 100% (unless noted) with names read from the packs; not tested in game.
+
+- **The record, `0x806DCB98`** (character, pointer to 21 integers): applies the whole look at once. Order: role, side, catcher's gear, `+0x1B88`, `+0x1B8C`, `+0x1B90`, hair colour, beard colour, glasses colour, earring side, earring colour, hairstyle, beard, glasses, a palette (`+0x1BB8`, probably skin and eyes), face, uniform, three integers of the number (`+0xEC`..`+0xF4`) and the Mii. `0x806DCD60` does the opposite: it reads the record from the character.
+- **Hairstyle (`+0x1BA8`):** 21 models (`pM_hair01`..`21`, −1 = none) by 4 shapes: free, helmet with a right ear guard (`_earR`), left (`_earL`) and catcher's mask (`_hockey`). Only 07, 08, 09 and 12 have shapes of their own; the rest repeat the same model. `0x806DE784` picks the shape by role and batting side. **Beard (`+0x1BAC`):** 28 models (`pM_beard01`..`28`). Hair and beard have 14 colours each (texture and palette).
+- **Glasses (`+0x1BB0`):** 14 (`pM_eyepaint01`..`02` and `pM_glasses01`..`12`), with 15 palettes. **Earrings:** one per ear (`pM_earring_R`/`L`), side at `+0x1BA0` (0 none, 1 right, 2 left, 3 both) and 10 colours; when batting, `0x806DE8DC` only shows the one the helmet does not cover.
+- **The shared piece set (`S+0x280`)**, `0x14`-byte entries: 6 bodies (`+0x04`), 26 heads (`+0x7C`), 16 Success heads (`+0x284`), 1 Success mask (`+0x3C4`), 14 right hands (`+0x3D8`) and 14 left (`+0x4F0`), 3 ear guards per side (`+0x608`, `+0x644`), 8 chest pieces (`+0x680`), hair [21][4] (`+0x720`), beard (`+0xDB0`), glasses (`+0xFE0`) and earrings (`+0x10F8`, `+0x110C`). A new hairstyle needs one more row in the tables of the loader `0x806EBADC` and in this object, whose size is fixed.
+- **Refresh, `0x806DCFB4`:** applies only what changed (`+0x1BC4` pieces, `+0x1BC5` face, `+0x1BC6` uniform) and picks who dresses the character: Mii (`0x806E05A8`), Success (`0x806DF138`), MLB Life (`0x806E0168`, with per-character permissions for hair, beard, glasses and earrings) or ordinary (`0x806DD140`).
+- **Shine:** `0x806DB730` gives the reflecting style to helmets (heads 0, 3, 4 and 16) and to the near ear guards; caps and hair do not shine.
+- **Placing, `0x806DAF80`** (logic decompiled, 428 of 430 instructions): from the body matrix and the bones (`+0x250`, `0x30` bytes each) it finds the head (17), right hand (11), left hand (16) and hips (6), and hangs helmet, ear guards, hair, beard, glasses and earrings from the head. In Success the cap and mask also have their own offset (`+0x348`, `+0x378`); on a Mii the face is separate (`+0x790`).
+- **The number, `0x806CD258`** (logic decompiled): paints the digits on the uniform texture (ones `+0xA8`, tens `+0xAC`, hundreds `+0xB0`), with different places for one, two or three digits; the chest one uses the place at `+0xB4` (−2 no number, negative back only).
+- **Bat:** `0x806E529C` readies it and `0x806E55B4` swaps the model by state (`+0x284`: 0 whole, 1 broken in two, 2 cracked) and hand (`+0x288`).
+- **Note:** `fn_1_169060` and `fn_1_16912C` are one function; dtk cut off the final `blr`.
+
+### The character's animation control and its viewer (2026-12-22)
+
+Decompiled to 100% unless noted; not tested in game.
+
+- **The control** (`0xE8` bytes, constructor `0x806E5ECC`) has four channels, each with two animations: `[1]` hips and legs (bones 0–4) and `[0]` trunk, arms and head (5–18). Each keeps file, index, data, frame and the mirror flag. `0x806E6464` sets an animation (part 0 upper body, 1 legs, 2 both) and the first time turns the offsets of the file into addresses.
+- **Advance:** `0x806E78E0` adds the frames, goes round or stops, and tells whether it ended; `0x806E779C` puts it at a frame. `0x806E6C88` runs the fade between the previous animation (channel 1) and the new one (channel 0): weight `1 − elapsed / total`.
+- **Pose, `0x806E8760`:** reads the bones of every active channel, mixes them (`0x806EA210`), adds a tilt (`+0xC4`) and a turn (`+0xD0`) to bone 17 (the head) and leaves the 19 matrices.
+- **Left-handers, `0x806EA3C8`:** there are no separate animations; the pose is mirrored. It swaps the bones of both sides (1–3 and 2–4 in the legs; 7–12, 8–13, 9–14, 10–15 and 11–16 in arms and hands) and turns each one the other way.
+- **Hierarchy (`0x806E8DC4`):** parent of each bone: −1, 0, 1, 0, 3, 0, 5, 6, 7, 7, 9, 9, 6, 12, 12, 14, 14, 6, 0. The head (17) hangs from 6.
+- **Packed turns (`0x806EA888`, one load out of order):** 32 bits: 10 and 10 for two parts of the axis, 10 for the angle and 2 for the signs.
+- **Viewer of a single character** (set up by `0x806C21B4`): camera 100 units away and 10 high with a 22 degree view, two lights read from a pack (`0xBFF`), the model and five drawing layers. `0x806C2480` fits it in its frame. `0x806C2E04` lets go of the bat and `0x806C3120` makes it fly, spinning and falling, until it is past 100 units.
+
+### Mii teams (2026-12-22)
+
+- **The manager** (`0x806510F8`) uses the sources of the RFL library: 0 the console (up to 100 Miis), 2 and 3 Wii Remotes 1 and 2 (up to 10 each), 6 the default ones and 7 the ones made at random, these in three groups (up to 40, 40 and 20) by RFL's origin parameter. It has 40 places.
+- **Building:** two teams (`+0x38` and `+0xD4`, `0x9C` bytes) of **12 Miis** each. `0x806CF0D4` picks where they come from: 1 console, 2 Wii Remote 1, 3 Wii Remote 2, 4 at random. With the console's, `0x806CF5AC` puts the ones marked as favourite on one list and the rest on another, and shuffles both; `0x806CF6F8` shuffles the random ones.
+- **Process:** `0x806D03C4` is a 39-step machine; `0x806D27DC` and `0x806D3228` fill each team from the other one's list, and `0x806D4040`, `0x806D4C20`, `0x806D5800` and `0x806D63E0` from the Miis kept in the Wii Remotes.
+
 ### Rigid attachment after the head (2026-12-18)
 
 - When the pack is available, `0x806EBADC` loads the right ear guard at `S+0x888` (Up, pack `0x681`, ID `0x400806D0`), `S+0x89C` (Middle, `0x685`, `0x4002F010`) or `S+0x8B0` (Long, `0x684`, `0x40023850`). Up has two meshes, one C8 texture and a 256-colour palette. Bit `0x40` of byte `H+0x24` enables traversal in `0x80014E38`. Bit `0x80` selects the alternate path in `0x80012F3C`.

@@ -10,9 +10,11 @@ would commit (staged by default, or every tracked file with --all) and fails on:
 Allowed binaries: original launcher art (assets/launcher/*.png), README screenshots of the project's own
 windows (docs/media/) and the original AI-generated sources the runtime's pictures are built from
 (tools/assets/*.png, e.g. tools/season_glyphs.py and tools/draft_ordinals.py; never game art).
+REVIEWED lists single files read by hand, each allowed only with the exact content that was reviewed.
 
 Install as a pre-commit hook:  python tools/check_no_game_data.py --install-hook
 """
+import hashlib
 import re
 import subprocess
 import sys
@@ -32,6 +34,11 @@ BANNED_EXT = {
     "sav", "gci", "raw", "dump", "dtm",
 }
 MAX_BYTES = 512 * 1024
+# path -> SHA-256 of the reviewed content; a changed file is refused until it is reviewed again
+REVIEWED = {
+    # names and addresses of public Action Replay codes, no game data (user decision, 2026-12-22)
+    "AR code labels.xlsx": "d38fe293ff9933dec779f827a025395877f41403c8b94df022d263edcffb3845",
+}
 HEX_BLOB = re.compile(r"(?:0x)?[0-9A-Fa-f]{65,}")
 HEX_WORDS = re.compile(r"(?:\b(?:0x)?[0-9A-Fa-f]{2,8}\b[,\s]+){32,}")
 BASE64_BLOB = re.compile(r"[A-Za-z0-9+/]{200,}={0,2}")
@@ -46,6 +53,8 @@ def files(all_tracked: bool) -> list[str]:
 
 
 def problems(path: str, data: bytes) -> list[str]:
+    if path in REVIEWED and hashlib.sha256(data).hexdigest() == REVIEWED[path]:
+        return []
     found = []
     ext = path.rsplit(".", 1)[-1].lower() if "." in Path(path).name else ""
     if ext in BANNED_EXT:
@@ -94,6 +103,7 @@ def install_hook() -> None:
 def demo() -> None:
     assert problems("a/main.dol", b"x") == ["game file type .dol"]
     assert problems("x.txt", b"a\0b") == ["binary content"]
+    assert problems("AR code labels.xlsx", b"PK\0") == ["binary content"]
     assert problems("x.md", b"sha256 " + b"ab" * 32) == []
     assert problems("x.md", b"ab" * 40)[0].startswith("hex blob")
     assert problems("x.py", b", ".join([b"0x3C"] * 40))[0].startswith("hex word table")
