@@ -2014,6 +2014,39 @@ Comprobado en el código, las tablas reubicadas y los packs de RL8E54. `C` es el
 - **Contorno y reflejos.** `0x80060B68` → `0x800614A8` → `0x80061150` dibuja las mallas, incluidas las negras del contorno (materiales desde cero, Up gorra 1/4, casco 3/4, Middle gorra 2/3, casco 0/1). Long y Long2 las omiten. `0x806DB730` elige el manejador de dos pasadas de `0x8000C8E0` para los índices 0, 3, 4 y 16. Su segunda pasada (`0x8000C968` → `0x8000CD0C`) dibuja los reflejos. El manejador por defecto de `0x80060ABC` tiene una pasada.
 - **Sombra.** `0x806DA22C` usa una sombra redonda o los proyectores del cuerpo y las manos o guantes (`0x8000F400`). La segunda submalla de la sombra del cuerpo de Common (`0x400004E8`) usa el hueso 17. H no tiene proyector propio. Queda sin probar en el juego el dibujo de otro PJ7M con la matriz y la paleta de la cabeza.
 
+### Ficha de apariencia y piezas intercambiables (2026-12-22)
+
+Decompilado al 100 % (salvo lo marcado) y nombres leídos en los packs; sin pruebas en el juego.
+
+- **La ficha, `0x806DCB98`** (personaje, puntero a 21 enteros): aplica todo el aspecto de una vez. Orden: rol, lado, equipo de receptor, `+0x1B88`, `+0x1B8C`, `+0x1B90`, color de pelo, color de barba, color de gafas, lado del arete, color del arete, peinado, barba, gafas, una paleta (`+0x1BB8`, probablemente piel y ojos), cara, uniforme, tres enteros del número (`+0xEC`..`+0xF4`) y el Mii. `0x806DCD60` hace lo contrario: lee la ficha del personaje.
+- **Peinado (`+0x1BA8`):** 21 modelos (`pM_hair01`..`21`, −1 = ninguno) por 4 formas: libre, casco con orejera derecha (`_earR`), izquierda (`_earL`) y máscara de receptor (`_hockey`). Solo 07, 08, 09 y 12 tienen formas propias; el resto repite el mismo modelo. `0x806DE784` elige la forma por rol y lado de bateo. **Barba (`+0x1BAC`):** 28 modelos (`pM_beard01`..`28`). Pelo y barba tienen 14 colores cada uno (textura y paleta).
+- **Gafas (`+0x1BB0`):** 14 (`pM_eyepaint01`..`02` y `pM_glasses01`..`12`), con 15 paletas. **Aretes:** uno por oreja (`pM_earring_R`/`L`), lado en `+0x1BA0` (0 ninguno, 1 derecho, 2 izquierdo, 3 ambos) y 10 colores; al batear, `0x806DE8DC` solo muestra el que el casco no tapa.
+- **El juego de piezas compartido (`S+0x280`)**, entradas de `0x14` bytes: 6 cuerpos (`+0x04`), 26 cabezas (`+0x7C`), 16 cabezas de Success (`+0x284`), 1 máscara de Success (`+0x3C4`), 14 manos derechas (`+0x3D8`) y 14 izquierdas (`+0x4F0`), 3 orejeras por lado (`+0x608`, `+0x644`), 8 piezas de pecho (`+0x680`), pelo [21][4] (`+0x720`), barba (`+0xDB0`), gafas (`+0xFE0`) y aretes (`+0x10F8`, `+0x110C`). Un peinado nuevo necesita una fila más en las tablas del cargador `0x806EBADC` y en este objeto, que tiene el tamaño fijo.
+- **Actualización, `0x806DCFB4`:** aplica solo lo que cambió (`+0x1BC4` piezas, `+0x1BC5` cara, `+0x1BC6` uniforme) y elige quién viste al personaje: Mii (`0x806E05A8`), Success (`0x806DF138`), MLB Life (`0x806E0168`, con permisos por personaje para pelo, barba, gafas y aretes) o normal (`0x806DD140`).
+- **Brillo:** `0x806DB730` da el estilo con reflejo a los cascos (cabezas 0, 3, 4 y 16) y a las orejeras cercanas; gorras y pelo no brillan.
+- **Colocación, `0x806DAF80`** (lógica decompilada, 428 de 430 instrucciones): con la matriz del cuerpo y los huesos (`+0x250`, `0x30` bytes cada uno) calcula cabeza (17), mano derecha (11), izquierda (16) y cadera (6), y cuelga de la cabeza casco, orejeras, pelo, barba, gafas y aretes. En Success la gorra y la máscara llevan además su propio ajuste (`+0x348`, `+0x378`); en los Mii la cara va aparte (`+0x790`).
+- **El número, `0x806CD258`** (lógica decompilada): pinta en la textura del uniforme las cifras (unidades `+0xA8`, decenas `+0xAC`, centenas `+0xB0`), con sitios distintos para una, dos o tres cifras; el del pecho usa el lugar `+0xB4` (−2 sin número, negativo solo espalda).
+- **Bate:** `0x806E529C` lo prepara y `0x806E55B4` cambia el modelo por estado (`+0x284`: 0 entero, 1 roto en dos, 2 astillado) y mano (`+0x288`).
+- **Aviso:** `fn_1_169060` y `fn_1_16912C` son una sola función; dtk cortó el `blr` final.
+
+### Control de animaciones del personaje y su visor (2026-12-22)
+
+Decompilado al 100 % salvo lo marcado; sin pruebas en el juego.
+
+- **El control** (`0xE8` bytes, constructor `0x806E5ECC`) tiene cuatro canales, y cada canal dos animaciones: `[1]` pelvis y piernas (huesos 0–4) y `[0]` tronco, brazos y cabeza (5–18). Cada una guarda archivo, índice, datos, fotograma y el indicador de espejo. `0x806E6464` pone una animación (parte 0 arriba, 1 piernas, 2 las dos) y la primera vez convierte en direcciones los desplazamientos del archivo.
+- **Avance:** `0x806E78E0` suma los fotogramas, da la vuelta o se detiene, y dice si llegó al final; `0x806E779C` la coloca en un fotograma. `0x806E6C88` lleva el fundido entre la animación anterior (canal 1) y la nueva (canal 0): peso `1 − pasado / total`.
+- **Pose, `0x806E8760`:** lee los huesos de cada canal activo, los mezcla (`0x806EA210`), añade una inclinación (`+0xC4`) y un giro (`+0xD0`) al hueso 17 (la cabeza) y deja las 19 matrices.
+- **Zurdos, `0x806EA3C8`:** no hay animaciones aparte; se refleja la pose. Intercambia los huesos de los dos lados (1–3 y 2–4 en las piernas; 7–12, 8–13, 9–14, 10–15 y 11–16 en brazos y manos) e invierte el giro de cada uno.
+- **Jerarquía (`0x806E8DC4`):** padre de cada hueso: −1, 0, 1, 0, 3, 0, 5, 6, 7, 7, 9, 9, 6, 12, 12, 14, 14, 6, 0. La cabeza (17) cuelga del 6.
+- **Giros comprimidos (`0x806EA888`, le falta el orden de una lectura):** 32 bits: 10 y 10 para dos partes del eje, 10 para el ángulo y 2 para los signos.
+- **Visor de un personaje solo** (`0x806C21B4` lo monta): cámara a 100 unidades y 10 de altura con 22 grados de apertura, dos luces leídas de un pack (`0xBFF`), el modelo y cinco capas de dibujo. `0x806C2480` lo encuadra en su marco. `0x806C2E04` suelta el bate y `0x806C3120` lo hace volar girando y cayendo hasta pasar de 100 unidades.
+
+### Equipos de Miis (2026-12-22)
+
+- **El gestor** (`0x806510F8`) usa las fuentes de la biblioteca RFL: 0 la consola (hasta 100 Miis), 2 y 3 los mandos 1 y 2 (hasta 10 cada uno), 6 los predeterminados y 7 los creados al azar, estos en tres grupos (hasta 40, 40 y 20) según el parámetro de origen de RFL. Tiene 40 plazas.
+- **Armado:** dos equipos (`+0x38` y `+0xD4`, `0x9C` bytes) de **12 Miis** cada uno. `0x806CF0D4` elige de dónde salen: 1 consola, 2 mando 1, 3 mando 2, 4 al azar. Con los de la consola, `0x806CF5AC` pone por un lado los marcados como favoritos y por otro el resto, y baraja las dos listas; `0x806CF6F8` baraja los creados al azar.
+- **Proceso:** `0x806D03C4` es una máquina de 39 pasos; `0x806D27DC` y `0x806D3228` llenan cada equipo con la lista del otro, y `0x806D4040`, `0x806D4C20`, `0x806D5800` y `0x806D63E0` con los Miis guardados en los mandos.
+
 ### Pieza rígida después de la cabeza (2026-12-18)
 
 - En `0x806EBADC`, el protector derecho se carga en `S+0x888` (Up, pack `0x681`, id `0x400806D0`), `S+0x89C` (Middle, `0x685`, `0x4002F010`) y `S+0x8B0` (Long, `0x684`, `0x40023850`) si está disponible el pack. La variante Up tiene dos mallas, una textura C8 y una paleta de 256 colores. El bit `0x40` del byte `H+0x24` habilita el recorrido en `0x80014E38`. El bit `0x80` lleva a la ruta alternativa en `0x80012F3C`.
