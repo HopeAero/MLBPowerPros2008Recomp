@@ -81,6 +81,9 @@ Copy-Item "$root\config\wiicompiled\rl8e54.yml", "$root\config\wiicompiled\rl8e5
 Copy-Tree "$root\assets\launcher" "$workspace\launcher"
 Copy-Tree "$root\mods" "$workspace\mods"  # the mods that come with the game (LocalBuild.ps1 installs them)
 Copy-Tree "$root\tools\action-replay" "$Output\AR Tools"
+# LocalBuild.ps1 makes the AR codes' original values from the player's disc with these two.
+New-Item -ItemType Directory -Force "$workspace\config\action-replay" | Out-Null
+Copy-Item "$root\tools\action-replay\find_originals.py", "$root\tools\action-replay\ar_codes.csv" "$workspace\config\action-replay"
 Copy-Tree "$Source\runtime" "$workspace\src\runtime" @('build', 'out', '.git')
 Copy-Tree "$Source\aurora-main" "$workspace\src\aurora-main" @('build', 'out', '.git')
 Copy-Tree $dependencies "$workspace\Dependencies"
@@ -167,7 +170,8 @@ Invoke-Checked 'update manifest'
 Write-Host 'Checking that no game content is in the payload...'
 $bad = Get-ChildItem $Output -Recurse -File | Where-Object {
     $_.Extension -in '.iso', '.gcm', '.wbfs', '.rvz', '.gcz', '.ciso', '.wia', '.nfs', '.dol', '.rel', '.thp', '.bnr', '.brres', '.tpl', '.arc', '.szs' -or
-    $_.Name -in 'main.dol', 'ovl_main.rel', 'project.bin', 'game_data.pack', 'data_sections_init.cpp', 'data_sections_init_blobs.S', 'base_manifest.json' -or
+    $_.Name -in 'main.dol', 'ovl_main.rel', 'project.bin', 'game_data.pack', 'data_sections_init.cpp', 'data_sections_init_blobs.S', 'base_manifest.json',
+        'ar_originals.csv', 'ar_revert_codes.txt' -or
     $_.Name -like '*pm2maus*.dat' -or $_.Name -like '*_Rosters.dat' -or
     $_.FullName -match '\\(generated|build_shards)\\'
 }

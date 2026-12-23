@@ -107,6 +107,18 @@ if (-not (Test-Inputs)) {
     }
 }
 
+# The original values behind the Action Replay codes (AR Codes\ar_originals.csv and ar_revert_codes.txt). They are
+# words of the game's program, so they are read here from the player's disc and never ship. Not needed to play:
+# a failure is only a warning.
+$arPython = Join-Path $workspace 'uniform-studio\python\python.exe'
+$arTools = Join-Path $workspace 'config\action-replay'
+if ((Test-Path -LiteralPath $arPython) -and (Test-Path -LiteralPath $arTools)) {
+    try {
+        Invoke-Tool (T 'La lista de códigos AR' 'The AR code list') $arPython @('-I', (Join-Path $arTools 'find_originals.py'),
+            (Join-Path $arTools 'ar_codes.csv'), $dol, $rel, (Join-Path $Install 'AR Codes'))
+    } catch { Write-Output "warning: $($_.Exception.Message)" }
+}
+
 $translating = T 'Traduciendo el código del juego (PowerPC a C++)...' 'Translating the game code (PowerPC to C++)...'
 Progress 8 $translating
 $src = Join-Path $workspace 'src'

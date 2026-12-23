@@ -51,7 +51,8 @@ bool Batter() { return batter; }
 enum class Role : uint8_t { TwoWay = 0, Batter = 1, Pitcher = 2 };
 Role LifeRole() { return Role::TwoWay; }
 constexpr uint32_t kDayPlanAsk = 0x80A3D22C;
-void LifePlaysRestDay(CpuContext*) {}
+bool g_planPlays = false;
+bool LifePlaysRestDay(CpuContext*) { return false; }
 }
 '''
 cases = r'''
