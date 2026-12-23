@@ -73,17 +73,25 @@ def hair_tint(data, colour):
     return np.median(rgba[rgba[..., 3] == 255, :3], axis=0)
 
 
-def bake_colour(image, primary, secondary):
-    """Bake the hair shader's two-colour mix before lighting. Alpha is a weight."""
-    bsm = np.asarray(image, dtype=float) / 255
-    weight = bsm[..., 3:4]
-    tint = weight * primary + (1 - weight) * secondary
-    rgb = np.clip(bsm[..., :3] * tint, 0.02 * 255, 0.95 * 255).round().astype(np.uint8)
-    indexed = Image.fromarray(rgb).quantize(256, dither=Image.Dither.NONE)
-    colours = np.full((256, 4), 255, dtype=np.uint8)
-    entries = np.array(indexed.getpalette(), np.uint8).reshape(-1, 3)
-    colours[:len(entries), :3] = entries
-    return np.asarray(indexed), packwii.to_rgb5a3(colours)
+def bake_colours(image, tints, secondary=None):
+    """C8 texels shared by every hair colour, and one RGB5A3 palette per tint.
+
+    The hair shader multiplies the grey map by a mix of two edit colours, its alpha the weight of the first.
+    Quantizing (grey, weight) instead of the tinted result keeps the same texels for all of them."""
+    bsm = np.asarray(image)
+    pairs = np.dstack((bsm[..., :3].mean(axis=2).round().astype(np.uint8), bsm[..., 3], np.zeros_like(bsm[..., 3])))
+    indexed = Image.fromarray(pairs).quantize(256, dither=Image.Dither.NONE)
+    entries = np.zeros((256, 3))
+    used = np.array(indexed.getpalette(), np.uint8).reshape(-1, 3)
+    entries[:len(used)] = used
+    grey, weight = entries[:, :1] / 255, entries[:, 1:2] / 255
+    palettes = []
+    for tint in tints:
+        rgb = grey * (weight * tint + (1 - weight) * (tint if secondary is None else secondary))
+        rgba = np.full((256, 4), 255, np.uint8)
+        rgba[:, :3] = np.clip(rgb, 0.02 * 255, 0.95 * 255).round()
+        palettes.append(packwii.to_rgb5a3(rgba))
+    return np.asarray(indexed), palettes
 
 
 def split_rim(vertices, faces, height):
@@ -170,11 +178,26 @@ def outer_locks(pos, groups, fit):
     return outer
 
 
-def tuck(pos, fit, outer=None):
+def is_volume(pos, faces, fit, outer):
+    """An afro: most of the surface above the rim stands well clear of the crown (053: 71 %, the next one 12 %)."""
+    tri = pos[faces]
+    area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+    centre = tri.mean(axis=1)
+    above = (centre[:, 1] > fit["tuck_y"]) & ~outer[faces].all(axis=1)
+    reach = ((centre[:, ::2] - [0, fit["rim_z"]]) @ PLANES).max(axis=1)
+    return bool(area[above & (reach > 1.25 * fit["apothem"])].sum() > 0.5 * area[above].sum())
+
+
+def tuck(pos, fit, outer=None, volume=False):
     """Tuck scalp roots under the crown while preserving external locks."""
     start = fit["tuck_y"]
     y = pos[:, 1]
     above = np.maximum(0, y - start)
+    near = 1.
+    if volume:  # keep what stands clear of the crown, from 1.4 radii out
+        reach = ((pos[:, ::2] - [0, fit["rim_z"]]) @ PLANES).max(axis=1)
+        near = np.clip((1.4 - reach / fit["apothem"]) / 0.25, 0, 1)
+        above *= near
     if outer is not None:
         above[outer] = 0
     y -= above - 0.6 * np.tanh(above / 0.6)
@@ -182,7 +205,7 @@ def tuck(pos, fit, outer=None):
     radial = pos[:, ::2] - center
     reach = (radial @ PLANES).max(1)
     limit = fit["apothem"] - fit["clearance"] - 0.2 * np.maximum(y - HEAD_TOP, 0)
-    blend = np.clip(1 + (y - start) / 0.05, 0, 1)
+    blend = np.clip(1 + (y - start) / 0.05, 0, 1) * near
     if outer is not None:
         # Anchor the near end at its original height. Fade the radial
         # adjustment to zero at the outer edge of the fitting band.
@@ -200,13 +223,14 @@ def geometry(part, models, transform):
     if part.id == "047":
         join_braid(pos, groups, transform)
     outer = outer_locks(pos, groups, transform)
+    volume = is_volume(pos, faces, transform, outer)
     rows = np.column_stack((pos, normals, uv, outer))
     rows, faces = split_rim(rows, faces, transform["tuck_y"])
     used, remap = np.unique(faces.ravel(), return_inverse=True)
     faces = remap.reshape(-1, 3)
     pos, normals, uv, outer = np.split(rows[used], [3, 6, 8], axis=1)
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-8)
-    tuck(pos, transform, outer.ravel().astype(bool))
+    tuck(pos, transform, outer.ravel().astype(bool), volume)
 
     # GX fronts are clockwise. The EDIT locks are open surfaces, so an
     # inverted outline would expose solid black backs through the fringe.
@@ -214,8 +238,11 @@ def geometry(part, models, transform):
     return [MeshData(0, pos, normals, [(255,) * 4], uv, corners)]
 
 
-def write_model(name, meshes, pixels, colours, texmap, materials):
-    """Make a one-node scene, then use the stadium writer for GX lists and arrays."""
+def write_model(name, meshes, pixels, colours, texmap, materials, palettes=()):
+    """Make a one-node scene, then use the stadium writer for GX lists and arrays.
+
+    `palettes` go after the model, 512 bytes each, with a 16-byte trailer at the very end of the file:
+    "HCOL", count, offset of the first, 0. The runtime binds the one of the player's hair colour."""
     w = PackWriter(bytes(0x28))
     label = name.encode("ascii") + b"\0"
     node_name = w.append(label, 4)
@@ -241,6 +268,9 @@ def write_model(name, meshes, pixels, colours, texmap, materials):
     struct.pack_into(">4s3I8xI", w.d, 0, b"PJ7M", 0x28, P | node_name, P | root, 1)
     w.set_meshes(pj7m.parse_model(w.d, 0), meshes)
     w.append(b"")
+    if len(palettes):
+        first = w.append(np.asarray(palettes, dtype=">u2").tobytes())
+        w.append(struct.pack(">4s3I", b"HCOL", len(palettes), first, 0), 16)
     return bytes(w.d)
 
 
@@ -261,10 +291,10 @@ def verify(data, meshes):
 def build(models, maps, transform, style, met, lod, colour=7, colour2=None):
     prefix = "EDIT_model_" + ("" if lod == "up" else "s_")
     stem = f"{prefix}hair_0_{style:03d}"
-    if met and stem + "_met.geo" in models:
+    # 14 styles have a mesh made for headgear. A 2008 player always wears a cap or a helmet, and the
+    # bare-headed one leaves the nape bald (045, 068) or pokes through (046, 049).
+    if stem + "_met.geo" in models:
         stem += "_met"
-    elif met:
-        print(f"{style:03d} has no _met variant, using regular hair", file=sys.stderr)
     part = models[stem + ".geo"]
     image, _ = parts.colour(part, maps)
     if style == 1 and lod == "long":
@@ -274,10 +304,9 @@ def build(models, maps, transform, style, met, lod, colour=7, colour2=None):
     mats = [cap.materials[0].raw]
     name = f"pM_{lod[0].upper()}_hair_{style:03d}" + ("_met" if met else "")
     stock = (PACKS / "PWM_mdl_main_Parts.pack").read_bytes()
-    primary = hair_tint(stock, colour)
-    secondary = primary if colour2 is None else hair_tint(stock, colour2)
-    pixels, colours = bake_colour(image, primary, secondary)
-    data = write_model(name, meshes, pixels, colours, cap.texmaps[0].raw, mats)
+    tints = [hair_tint(stock, i) for i in range(14)]
+    pixels, palettes = bake_colours(image, tints, None if colour2 is None else tints[colour2])
+    data = write_model(name, meshes, pixels, palettes[colour], cap.texmaps[0].raw, mats, palettes)
     model, box = verify(data, meshes)
     print(f"{part.name} -> {name}, {len(model.meshes)} meshes, {model.header}, bbox {box.round(4).tolist()}")
     return data, model
@@ -389,7 +418,7 @@ def main():
     for command in ("build", "preview"):
         cmd = cmds.add_parser(command)
         cmd.add_argument("style", type=int)
-        cmd.add_argument("--met", action="store_true", help="helmet variant if available")
+        cmd.add_argument("--met", action="store_true", help="preview under the batting helmet")
         cmd.add_argument("--lod", choices=LODS, default="up")
         cmd.add_argument("--colour", type=int, default=7, help="Parts hair tint 0..13 (default 7)")
         cmd.add_argument("--colour2", type=int, help="secondary tint, defaults to the primary")

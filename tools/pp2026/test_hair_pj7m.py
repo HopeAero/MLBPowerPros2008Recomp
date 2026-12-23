@@ -45,12 +45,43 @@ class HairTests(unittest.TestCase):
     def test_alpha_mixes_tints_without_cutout(self):
         image = np.array([[[255, 255, 255, a] for a in (255, 128, 0)] +
                           [[128, 128, 128, 255], [0, 0, 0, 0]]], np.uint8)
-        pixels, colours = hair.bake_colour(image, [200, 40, 60], [40, 80, 200])
-        rgba = hair.packwii.from_rgb5a3(colours[pixels])
-        np.testing.assert_array_equal(rgba[..., 3], 255)
-        np.testing.assert_allclose(rgba[0, :, :3], [[200, 40, 60], [120, 60, 130],
-                                                   [40, 80, 200], [100, 20, 30], [5, 5, 5]], atol=5)
-        self.assertEqual(len(colours), 256)
+        tints = [np.array([200, 40, 60]), np.array([20, 200, 90])]
+        pixels, palettes = hair.bake_colours(image, tints, np.array([40, 80, 200]))
+        self.assertEqual([len(p) for p in palettes], [256, 256])
+        first, second = (hair.packwii.from_rgb5a3(p[pixels]) for p in palettes)
+        np.testing.assert_array_equal(first[..., 3], 255)
+        np.testing.assert_allclose(first[0, :, :3], [[200, 40, 60], [120, 60, 130],
+                                                    [40, 80, 200], [100, 20, 30], [5, 5, 5]], atol=5)
+        # The same texels under the other colour: only the first edit colour changes.
+        np.testing.assert_allclose(second[0, :3, :3], [[20, 200, 90], [30, 140, 145], [40, 80, 200]], atol=5)
+
+    def test_colour_trailer(self):
+        mesh = hair.MeshData(0, [(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 0, 1)], [(255,) * 4],
+                             [(0, 0)], [(i, 0, 0, 0) for i in range(3)])
+        material = struct.pack(">HH24x8H8x", 3, 0, 0, *([0xffff] * 7))
+        palettes = [np.full(256, 0x8000 + i, np.uint16) for i in range(14)]
+        data = hair.write_model("test", [mesh], np.zeros((8, 8), np.uint8), palettes[7], bytes(0x4c),
+                                [material], palettes)
+        tag, count, first, zero = struct.unpack(">4s3I", data[-16:])
+        self.assertEqual((tag, count, first % 32, zero), (b"HCOL", 14, 0, 0))
+        for i in range(14):
+            self.assertEqual(struct.unpack_from(">H", data, first + i * 512)[0], 0x8000 + i)
+        self.assertEqual(pj7m.parse_model(data, 0).header["triangles"], 1)
+
+    def test_only_an_afro_keeps_its_volume(self):
+        fit = dict(tuck_y=1.3, rim_z=0, apothem=3.8, clearance=0.03)
+        def ring(radius):  # a band from under the rim up to y 3
+            turn = np.arange(12) * np.pi / 6
+            low, high = [np.column_stack((radius*np.cos(turn), np.full(12, y), radius*np.sin(turn))) for y in (1.4, 3.)]
+            faces = [f for i in range(12) for j in [(i+1) % 12] for f in ((i, j, 12+i), (j, 12+j, 12+i))]
+            return np.vstack((low, high)), np.array(faces)
+        for radius, afro in ((3.9, False), (6., True)):
+            with self.subTest(radius=radius):
+                pos, faces = ring(radius)
+                outer = np.zeros(24, bool)
+                self.assertEqual(hair.is_volume(pos, faces, fit, outer), afro)
+                kept = np.allclose(hair.tuck(pos.copy(), fit, outer, afro), pos)
+                self.assertEqual(kept, afro)
 
     def test_preview_rejects_zero_alpha_before_depth_write(self):
         canvas = np.zeros((3, 3, 3), np.uint8)
