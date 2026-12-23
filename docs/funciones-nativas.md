@@ -7,9 +7,9 @@ Generado por `tools/native_catalog.py` (no editar a mano). Cada fila es una func
 - **Juego:** cambios de comportamiento y mejoras (temporadas largas, draft, Arrange, opciones...); en un port desde el decomp serían parches sobre el C.
 - **Decomp:** porcentaje del informe de objdiff (puede ir atrasado respecto de las fuentes).
 
-Total: 582 funciones nativas y 85 constantes cambiadas al traducir.
+Total: 591 funciones nativas y 85 constantes cambiadas al traducir.
 
-## Juego: cambios y mejoras (300)
+## Juego: cambios y mejoras (309)
 
 ### `hle/mlb/action_replay/ar_805ED0F0.cpp` (1)
 
@@ -18,6 +18,30 @@ the Action Replay code sheet on PC (ar_interp.h). 0x805ED0F0 is rewritten by Pit
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
 | `0x805ED0F0` | `fn_1_77A9C` | 100.0 | `MLB_ActionReplay_805ED0F0` | 16 |  |
+
+### `hle/mlb/action_replay/ar_805ED208.cpp` (1)
+
+the Action Replay code sheet on PC (ar_interp.h). 0x805ED208 is rewritten by Pitch Speed; while an enabled code does it, the function runs through the interpreter.
+
+| Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
+|---|---|---|---|---|---|
+| `0x805ED208` | `fn_1_77BB4` | 100.0 | `MLB_ActionReplay_805ED208` | 16 |  |
+
+### `hle/mlb/action_replay/ar_805ED230.cpp` (1)
+
+the Action Replay code sheet on PC (ar_interp.h). 0x805ED230 is rewritten by Pitch Speed; while an enabled code does it, the function runs through the interpreter.
+
+| Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
+|---|---|---|---|---|---|
+| `0x805ED230` | `fn_1_77BDC` | 100.0 | `MLB_ActionReplay_805ED230` | 16 |  |
+
+### `hle/mlb/action_replay/ar_805ED2A0.cpp` (1)
+
+the Action Replay code sheet on PC (ar_interp.h). 0x805ED2A0 is rewritten by Pitch Speed; while an enabled code does it, the function runs through the interpreter.
+
+| Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
+|---|---|---|---|---|---|
+| `0x805ED2A0` | `fn_1_77C4C` | 100.0 | `MLB_ActionReplay_805ED2A0` | 16 |  |
 
 ### `hle/mlb/action_replay/ar_805FF738.cpp` (1)
 
@@ -99,6 +123,14 @@ the Action Replay code sheet on PC (ar_interp.h). 0x8075AD7C is rewritten by Alw
 |---|---|---|---|---|---|
 | `0x8075AD7C` | `fn_1_1E5728` |  | `MLB_ActionReplay_8075AD7C` | 16 |  |
 
+### `hle/mlb/action_replay/ar_8076627C.cpp` (1)
+
+the Action Replay code sheet on PC (ar_interp.h). 0x8076627C is rewritten by Pitch Speed; while an enabled code does it, the function runs through the interpreter.
+
+| Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
+|---|---|---|---|---|---|
+| `0x8076627C` | `fn_1_1F0C28` |  | `MLB_ActionReplay_8076627C` | 16 |  |
+
 ### `hle/mlb/action_replay/ar_8077B728.cpp` (1)
 
 the Action Replay code sheet on PC (ar_interp.h). 0x8077B728 is rewritten by Gamble Always Wins; while an enabled code does it, the function runs through the interpreter.
@@ -122,6 +154,30 @@ the Action Replay code sheet on PC (ar_interp.h). 0x807BBB28 is rewritten by Pit
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
 | `0x807BBB28` | `fn_1_2464D4` | 100.0 | `MLB_ActionReplay_807BBB28` | 16 |  |
+
+### `hle/mlb/action_replay/ar_8082D7F8.cpp` (1)
+
+the Action Replay code sheet on PC (ar_interp.h). 0x8082D7F8 is rewritten by Pitch Speed; while an enabled code does it, the function runs through the interpreter.
+
+| Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
+|---|---|---|---|---|---|
+| `0x8082D7F8` | `fn_1_2B81A4` | 100.0 | `MLB_ActionReplay_8082D7F8` | 16 |  |
+
+### `hle/mlb/action_replay/ar_8082D820.cpp` (1)
+
+the Action Replay code sheet on PC (ar_interp.h). 0x8082D820 is rewritten by Pitch Speed; while an enabled code does it, the function runs through the interpreter.
+
+| Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
+|---|---|---|---|---|---|
+| `0x8082D820` | `fn_1_2B81CC` | 100.0 | `MLB_ActionReplay_8082D820` | 16 |  |
+
+### `hle/mlb/action_replay/ar_8082D844.cpp` (1)
+
+the Action Replay code sheet on PC (ar_interp.h). 0x8082D844 is rewritten by Pitch Speed; while an enabled code does it, the function runs through the interpreter.
+
+| Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
+|---|---|---|---|---|---|
+| `0x8082D844` | `fn_1_2B81F0` | 100.0 | `MLB_ActionReplay_8082D844` | 16 |  |
 
 ### `hle/mlb/action_replay/ar_8085FD98.cpp` (1)
 
@@ -248,15 +304,17 @@ Imported uniforms for Arrange teams ([arrange] custom_uniforms): a team that cho
 | `0x806CD258` | `fn_1_157C04` |  | `MLB_ArrangeUniformNumber_806CD258` | 850 | 0x806CD258(compose): draws the shirt number on the body being composed, from fixed tables in MEM1: back number rects 0x810337A8 (6 x 16 bytes: 3 digits, 2 digits, 1 digit) and chest rects 0x810334A8 (6 tables x 8 positions x 16 bytes), each {x0, y0, x1, y1} as floats in body-atlas pixels (docs: «El número del uniforme»). For a character wearing an imported uniform with a number layout, those rects are moved (and the back ones scaled about the block's centre, 96, 104) just for this call and put back right after; every other character draws the game's own numbers. |
 | `0x806DEFAC` | `fn_1_169958` |  | `MLB_ArrangeUniformFillSlots_806DEFAC` | 810 | 0x806DEFAC(char): the game fills the character's texture / palette slots from its uniform descriptor (char+0x1BC0). After it, overwrite body / cap / helmet / chest if the descriptor's manager idx has a chosen imported uniform. Hooked here, not at 0x806DC9E8(char, desc): that one only stores the descriptor and, while the character is not ready (+0x1BD5 == 0), marks it pending (+0x1BC6 = 1); the slots are filled later, by this function, from another path (0x806BF728, 0x806BFA18, 0x806DCFB4), which overwrote anything written right after 0x806DC9E8 (seen in game: Original Team showed the game uniform after OK although the apply had run). |
 
-### `hle/mlb/button_icons.cpp` (3)
+### `hle/mlb/button_icons.cpp` (5)
 
 the game's button prompts with the player's controller ([ui] button_icons; include/button_icons.h has the decisions and the RE). One native on the icon chooser 0x805D4DE0 (button, controller type, alt), which all the game's prompts go through (0x805D4D90 with 45 callers, 0x805D4D00 with 26, 0x805D4BF4): for a GameCube pad (type 3, what a PC controller is to the game) and PlayStation or Xbox icons, it returns fn_8001D980(0x1F, icon) itself instead of the game's table entry: - PlayStation: the PS2 icon SURFs still in env_common.pack (pack 0x1F, loaded with the game; read from the player's disc, ...
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x805D4DE0` | `fn_1_5F78C` |  | `MLB_ButtonIcon_805D4DE0` | 635 | 0x805D4DE0 (fn_1_5F78C): r3 logical button 0..22, r4 the channel's controller type (3 GameCube, 2 Classic, 1 Wii Remote + Nunchuk, 0 Wii Remote alone), r5 alt; returns fn_8001D980(0x1F, SURF). |
-| `0x8060C5B4` | `fn_1_96F60` |  | `MLB_FieldingShift_8060C5B4` | 671 | 0x8060C5B4 (fn_1_96F60): builds the FIELDING SHIFT help of a match (r3). Only this panel uses the GameCube panel's SURF: it stays on our picture until the next build. |
-| `0x80828DAC` | `fn_1_2B3758` |  | `MLB_ControllerNotice_80828DAC` | 658 | 0x80828DAC (fn_1_2B3758): builds a controller panel (r3): the "controller detected" notice and the pause menu's CONTROLLER screen (both show the picture). Its sprite set takes the picture while it is built (checked: restored right after, the CONTROLLER screen still shows ours), so the SURF is the game's again afterwards. |
+| `0x805D4DE0` | `fn_1_5F78C` |  | `MLB_ButtonIcon_805D4DE0` | 743 | 0x805D4DE0 (fn_1_5F78C): r3 logical button 0..22, r4 the channel's controller type (3 GameCube, 2 Classic, 1 Wii Remote + Nunchuk, 0 Wii Remote alone), r5 alt; returns fn_8001D980(0x1F, SURF). |
+| `0x80608B40` | `fn_1_934EC` |  | `MLB_MatchHud_80608B40` | 796 |  |
+| `0x8060C5B4` | `fn_1_96F60` |  | `MLB_FieldingShift_8060C5B4` | 779 | 0x8060C5B4 (fn_1_96F60): builds the FIELDING SHIFT help of a match (r3). Only this panel uses the GameCube panel's SURF: it stays on our picture until the next build. |
+| `0x8062F250` | `fn_1_B9BFC` |  | `MLB_RunnerBoxes_8062F250` | 813 |  |
+| `0x80828DAC` | `fn_1_2B3758` |  | `MLB_ControllerNotice_80828DAC` | 766 | 0x80828DAC (fn_1_2B3758): builds a controller panel (r3): the "controller detected" notice and the pause menu's CONTROLLER screen (both show the picture). Its sprite set takes the picture while it is built (checked: restored right after, the CONTROLLER screen still shows ours), so the SURF is the game's again afterwards. |
 
 ### `hle/mlb/callnames_natives.cpp` (15)
 
@@ -325,7 +383,7 @@ Optional rigid attachment after an ordinary player's head (MLBPP_HEAD_EXTRA=1). 
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x80015C10` | `fn_80015C10` |  | `MLB_HeadExtra_80015C10` | 257 | Draw the original once, then attach an independent rigid model to a visible player head. |
+| `0x80015C10` | `fn_80015C10` |  | `MLB_HeadExtra_80015C10` | 306 | Draw the original once, then attach an independent rigid model to a visible player head. |
 
 ### `hle/mlb/life_calendar.cpp` (1)
 
@@ -454,8 +512,8 @@ Player passwords through the clipboard or a file (player_password.h): Ctrl+V (or
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x80677CB8` | `fn_1_102664` | 100.0 | `MLB_PasswordGridText_80677CB8` | 544 | 0x80677CB8 (grid text, player): as the original, `obj + 0x548` and 0x8058CCD0. Its only caller, 0x8067A764, makes a player's password for a Password Display grid: it copies the player there, then 0x80677D88 / 0x80677F50 encode it into `obj` (u16 codes from the tables at 0x80D52998, the colour in the high bits dropped; 0xFFFF after the last). The grid is kept so Ctrl+C reads the finished text. |
-| `0x8083F9E4` | `fn_1_2CA390` | 100.0 | `MLB_PasswordInputUpdate_8083F9E4` | 516 | 0x8083F9E4 (Password Input screen): its update, as the original (the state at +0x2938 picks the step); while typing (state 1) it first takes a pasted password. |
+| `0x80677CB8` | `fn_1_102664` | 100.0 | `MLB_PasswordGridText_80677CB8` | 573 | 0x80677CB8 (grid text, player): as the original, `obj + 0x548` and 0x8058CCD0. Its only caller, 0x8067A764, makes a player's password for a Password Display grid: it copies the player there, then 0x80677D88 / 0x80677F50 encode it into `obj` (u16 codes from the tables at 0x80D52998, the colour in the high bits dropped; 0xFFFF after the last). The grid is kept so Ctrl+C reads the finished text. |
+| `0x8083F9E4` | `fn_1_2CA390` | 100.0 | `MLB_PasswordInputUpdate_8083F9E4` | 545 | 0x8083F9E4 (Password Input screen): its update, as the original (the state at +0x2938 picks the step); while typing (state 1) it first takes a pasted password. |
 
 ### `hle/mlb/rel_loader.cpp` (1)
 
@@ -599,21 +657,21 @@ Success mode's ten teams in Exhibition and Season (always on).  Found by disasse
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x8059E108` | `fn_1_28AB4` | 100.0 | `MLB_ArrangeSlot_8059E108` | 676 |  |
-| `0x8067275C` | `fn_1_FD108` | 100.0 | `MLB_MatchTeams_8067275C` | 490 | 0x8067275C: builds both match teams; a Success team goes the MLB way (0x80973828(side, team)). |
-| `0x806C11EC` | `fn_1_14BB98` | 100.0 | `MLB_SpecialIndex_806C11EC` | 573 |  |
-| `0x806EFD34` | `fn_1_17A6E0` | 100.0 | `MLB_ModelPreload_806EFD34` | 556 |  |
-| `0x807B8D5C` | `fn_1_243708` |  | `MLB_TeamGrid_807B8D5C` | 445 | 0x807B8D5C (grid, list type, ...): the team select grid's constructor; it reads its list's count (0x80D9D2E8[type]) and makes a cell per place. In Exhibition the tables go in first and the count covers the ten Success teams for the call; anywhere else the list stays the original. |
-| `0x807BA280` | `fn_1_244C2C` |  | `MLB_TeamListId_807BA280` | 457 | 0x807BA280 (list type, index): the team id at that place of the list. |
-| `0x807BA47C` | `fn_1_244E28` |  | `MLB_TeamListIndex_807BA47C` | 469 | 0x807BA47C (list type, team id): its place in the list. |
-| `0x80AE5144` | `fn_1_56FAF0` |  | `MLB_SeasonLogoTeam_80AE5144` | 860 |  |
-| `0x80B312F0` | `fn_1_5BBC9C` |  | `MLB_SeasonHeaderName_80B312F0` | 871 |  |
-| `0x80BA6768` | `fn_1_631114` | 100.0 | `MLB_SeasonArrangeStadium_80BA6768` | 891 |  |
-| `0x80BB1764` | `fn_1_63C110` |  | `MLB_SeasonImportTeam_80BB1764` | 823 |  |
-| `0x80BE1070` | `fn_1_66BA1C` | 97.4 | `MLB_TeamEntryPut_80BE1070` | 718 |  |
-| `0x80BE123C` | `fn_1_66BBE8` |  | `MLB_TeamEntryCommit_80BE123C` | 746 |  |
-| `0x80C05ED0` | `fn_1_69087C` | 98.2 | `MLB_SeasonWriteTeam_80C05ED0` | 794 |  |
-| `0x80CD9F68` | `fn_1_764914` |  | `MLB_TeamSelectPanel_80CD9F68` | 510 | 0x80CD9F68 (screen, side, team, variant, uniform, ...): the team select's VS panel for a side. For a team that is not Arrange or Mii, its mascot takes the uniform 0x806F0670(team - 1, variant), the MLB table: a Success id lands in Success's own descriptors (index 68 on) but four teams off (Green Apples wore the Monkeys'). Afterwards the mascot ([screen + 0xC9A0 + side * 4]) gets the team's own, as a match does: 0x80D56A60[team - 0x43] -> 0x806F06C4(uniform, 0), through 0x806DC9E8. |
+| `0x8059E108` | `fn_1_28AB4` | 100.0 | `MLB_ArrangeSlot_8059E108` | 756 |  |
+| `0x8067275C` | `fn_1_FD108` | 100.0 | `MLB_MatchTeams_8067275C` | 525 | 0x8067275C: builds both match teams; a Success team goes the MLB way (0x80973828(side, team)). |
+| `0x806C11EC` | `fn_1_14BB98` | 100.0 | `MLB_SpecialIndex_806C11EC` | 653 |  |
+| `0x806EFD34` | `fn_1_17A6E0` | 100.0 | `MLB_ModelPreload_806EFD34` | 595 |  |
+| `0x807B8D5C` | `fn_1_243708` |  | `MLB_TeamGrid_807B8D5C` | 480 | 0x807B8D5C (grid, list type, ...): the team select grid's constructor; it reads its list's count (0x80D9D2E8[type]) and makes a cell per place. In Exhibition the tables go in first and the count covers the ten Success teams for the call; anywhere else the list stays the original. |
+| `0x807BA280` | `fn_1_244C2C` |  | `MLB_TeamListId_807BA280` | 492 | 0x807BA280 (list type, index): the team id at that place of the list. |
+| `0x807BA47C` | `fn_1_244E28` |  | `MLB_TeamListIndex_807BA47C` | 504 | 0x807BA47C (list type, team id): its place in the list. |
+| `0x80AE5144` | `fn_1_56FAF0` |  | `MLB_SeasonLogoTeam_80AE5144` | 940 |  |
+| `0x80B312F0` | `fn_1_5BBC9C` |  | `MLB_SeasonHeaderName_80B312F0` | 951 |  |
+| `0x80BA6768` | `fn_1_631114` | 100.0 | `MLB_SeasonArrangeStadium_80BA6768` | 971 |  |
+| `0x80BB1764` | `fn_1_63C110` |  | `MLB_SeasonImportTeam_80BB1764` | 903 |  |
+| `0x80BE1070` | `fn_1_66BA1C` | 97.4 | `MLB_TeamEntryPut_80BE1070` | 798 |  |
+| `0x80BE123C` | `fn_1_66BBE8` |  | `MLB_TeamEntryCommit_80BE123C` | 826 |  |
+| `0x80C05ED0` | `fn_1_69087C` | 98.2 | `MLB_SeasonWriteTeam_80C05ED0` | 874 |  |
+| `0x80CD9F68` | `fn_1_764914` |  | `MLB_TeamSelectPanel_80CD9F68` | 545 | 0x80CD9F68 (screen, side, team, variant, uniform, ...): the team select's VS panel for a side. For a team that is not Arrange or Mii, its mascot takes the uniform 0x806F0670(team - 1, variant), the MLB table: a Success id lands in Success's own descriptors (index 68 on) but four teams off (Green Apples wore the Monkeys'). Afterwards the mascot ([screen + 0xC9A0 + side * 4]) gets the team's own, as a match does: 0x80D56A60[team - 0x43] -> 0x806F06C4(uniform, 0), through 0x806DC9E8. |
 
 ### `hle/mlb/two_way.cpp` (24)
 
@@ -1170,19 +1228,19 @@ Forward declaration for OSWakeupThread - used to wake threads on VI retrace queu
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x800B2984` | `fn_800B2984` | 100.0 | `VISetPreRetraceCallback_HLE_801b90f4` | 775 | ----------------------------------------------------------------------------- VISetPreRetraceCallback (0x801B90F4) ----------------------------------------------------------------------------- |
-| `0x800B29C8` | `fn_800B29C8` | 100.0 | `VISetPostRetraceCallback_HLE_801b9138` | 793 | ----------------------------------------------------------------------------- VISetPostRetraceCallback (0x801B9138) ----------------------------------------------------------------------------- |
-| `0x800B2B24` | `fn_800B2B24` |  | `__VIInit_HLE_801b9294` | 732 |  |
-| `0x800B2D34` | `fn_800B2D34` |  | `VIInit_HLE_801b94a4` | 726 |  |
-| `0x800B327C` | `fn_800B327C` |  | `VIWaitForRetrace_HLE_801b99ec` | 1051 |  |
-| `0x800B37FC` | `fn_800B37FC` |  | `VIConfigure_HLE_801b9f6c` | 845 | ----------------------------------------------------------------------------- VIConfigure & related helpers: translate GXRenderModeObj into guest globals. ----------------------------------------------------------------------------- |
-| `0x800B4234` | `fn_800B4234` |  | `VIFlush_HLE_801ba9a4` | 882 |  |
-| `0x800B4348` | `fn_800B4348` |  | `VISetNextFrameBuffer_HLE_801baab8` | 897 |  |
-| `0x800B43B4` | `fn_800B43B4` |  | `VISetBlack_HLE_801bab2c` | 934 |  |
-| `0x800B442C` | `fn_800B442C` | 100.0 | `VIGetRetraceCount_HLE_801baba4` | 988 |  |
-| `0x800B4434` | `fn_800B4434` |  | `VIGetNextField_HLE_801babac` | 1001 |  |
-| `0x800B44D0` | `fn_800B44D0` |  | `VIGetCurrentLine_HLE_801bac48` | 1024 |  |
-| `0x800B4620` | `fn_800B4620` |  | `VIGetDTVStatus_HLE_801bad38` | 803 | ----------------------------------------------------------------------------- VIGetDTVStatus (0x801BAD38) Reads DTV status from VI hardware (MMIO 0xCC00206E). Stub to "not ready". ----------------------------------------------------------------------------- |
+| `0x800B2984` | `fn_800B2984` | 100.0 | `VISetPreRetraceCallback_HLE_801b90f4` | 778 | ----------------------------------------------------------------------------- VISetPreRetraceCallback (0x801B90F4) ----------------------------------------------------------------------------- |
+| `0x800B29C8` | `fn_800B29C8` | 100.0 | `VISetPostRetraceCallback_HLE_801b9138` | 796 | ----------------------------------------------------------------------------- VISetPostRetraceCallback (0x801B9138) ----------------------------------------------------------------------------- |
+| `0x800B2B24` | `fn_800B2B24` |  | `__VIInit_HLE_801b9294` | 735 |  |
+| `0x800B2D34` | `fn_800B2D34` |  | `VIInit_HLE_801b94a4` | 729 |  |
+| `0x800B327C` | `fn_800B327C` |  | `VIWaitForRetrace_HLE_801b99ec` | 1054 |  |
+| `0x800B37FC` | `fn_800B37FC` |  | `VIConfigure_HLE_801b9f6c` | 848 | ----------------------------------------------------------------------------- VIConfigure & related helpers: translate GXRenderModeObj into guest globals. ----------------------------------------------------------------------------- |
+| `0x800B4234` | `fn_800B4234` |  | `VIFlush_HLE_801ba9a4` | 885 |  |
+| `0x800B4348` | `fn_800B4348` |  | `VISetNextFrameBuffer_HLE_801baab8` | 900 |  |
+| `0x800B43B4` | `fn_800B43B4` |  | `VISetBlack_HLE_801bab2c` | 937 |  |
+| `0x800B442C` | `fn_800B442C` | 100.0 | `VIGetRetraceCount_HLE_801baba4` | 991 |  |
+| `0x800B4434` | `fn_800B4434` |  | `VIGetNextField_HLE_801babac` | 1004 |  |
+| `0x800B44D0` | `fn_800B44D0` |  | `VIGetCurrentLine_HLE_801bac48` | 1027 |  |
+| `0x800B4620` | `fn_800B4620` |  | `VIGetDTVStatus_HLE_801bad38` | 806 | ----------------------------------------------------------------------------- VIGetDTVStatus (0x801BAD38) Reads DTV status from VI hardware (MMIO 0xCC00206E). Stub to "not ready". ----------------------------------------------------------------------------- |
 
 ## Runtime (1)
 

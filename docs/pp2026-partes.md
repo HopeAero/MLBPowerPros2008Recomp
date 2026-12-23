@@ -63,18 +63,18 @@ Ejecuta los comandos desde la raíz del repositorio con el archivo EDIT en `loca
 ```powershell
 python -I tools/pp2026/hair_pj7m.py fit
 python -I tools/pp2026/hair_pj7m.py build 001 local/pp2026/out/pM_U_hair_001.pj7m
-python -I tools/pp2026/hair_pj7m.py build 045 --met --lod middle local/pp2026/out/pM_M_hair_045_met.pj7m
+python -I tools/pp2026/hair_pj7m.py pack local/pp2026/out/set1 9=53 15=28   # 2008 = 2026
 python -I tools/pp2026/hair_pj7m.py preview 001 --met --stock-hair 15 local/pp2026/out/render_fix_001.png
 python -I tools/pp2026/test_hair_pj7m.py
 ```
 
-Tanto `build` como `preview` aceptan `--lod up|middle|long` y `--met`. Up usa PVUD de la cabeza 0. Middle y Long toman las posiciones e índices de `s_` y los datos de sombreado de PVUD. Estas geometrías suelen coincidir, así que al elegir Middle puede mantenerse la cantidad de triángulos. La opción de casco elige su malla específica cuando existe. Los peinados 001–010 carecen de ella y se usa el pelo normal con un aviso. La vista previa vuelve a leer el modelo y lo dibuja con la cabeza correspondiente, una cara de muestra, gorra o casco en gris y un búfer de profundidad.
+`build` y `preview` aceptan `--lod up|middle|long`, `--colour 0..13` y `--colour2`; `--met` solo cambia la gorra por el casco en la vista previa. Los 14 peinados con malla para casco (`_met`: 045, 046, 049, 053, 061, 068, 072, 079, 081, 116, 118, 121, 124, 132) la usan siempre: en 2008 el jugador nunca va con la cabeza descubierta, y la otra malla dejaba la nuca pelada (045, 068). `pack` arma la carpeta de reemplazos: `01.pj7m`…`21.pj7m`, uno por peinado del juego.
 
 ### Ajuste en el espacio de la cabeza
 
 `fit` guarda `fit.json`. Cada conversión vuelve a calcular la misma transformación. Ambos modelos usan +Y hacia arriba y +Z hacia delante. Se compara `EDIT_model_face_0.geo` con la malla 0 de `pM_U_head_cap`, sin visera ni contornos. El ancho en X da una escala uniforme de 7,591 / 0,751003 ≈ **10,107821**. Se alinean los mínimos de la barbilla y los puntos medios de los límites en Z, con X centrado. La fórmula es **p′ = 10,107821 p + (X = 0, Y = 0,049663, Z = −0,024707)**. La pieza recibe la matriz final de la cabeza. Aplicar de nuevo la rotación del nodo 17 giraría el pelo dos veces.
 
-La malla 2 da una base de doce lados centrada en Z ≈ 0,045 con apotema 3,846. Para 001 el conversor divide los triángulos en Y = 0,10 y 1,17 para cubrir el pelo original. Ajusta la parte alta al interior de la copa en Y = 1,32 (1,27 en Long) con una holgura de 0,03. Este peinado prescinde del estiramiento por sectores, de la proyección aproximada sobre la piel y del contorno negro.
+La malla 2 da una base de doce lados centrada en Z ≈ 0,045 con apotema 3,846. Lo que pasa de Y = 1,32 se mete dentro de la copa con una holgura de 0,03. Quedan como vienen: las piezas sueltas que están lejos de la cabeza (coletas de 038, 040, 050) y el volumen de un afro, que se reconoce porque la mayor parte de su superficie sobre el borde está a más de 1,25 radios (053: 71 %; el siguiente, 12 %). Las tres piezas de la trenza de 047 vienen separadas en 2026 y se juntan sin deformarlas. No hay contorno negro: los mechones son superficies abiertas y se vería por dentro. Revisión automática de los 139 (tres vistas): sin zonas negras nuevas, roturas ni piezas separadas.
 
 ### Origen de la franja oscura
 
@@ -88,4 +88,8 @@ En EDIT, 001 tiene un mapa gris BC7 `bsm` (128×128, todos los valores alfa a 25
 
 La cabecera big-endian empieza en cero. Antes de dibujar hay que resolver cada referencia `0x40000000 | desplazamiento` respecto al inicio del archivo. La raíz de tipo 9 lleva a un solo nodo rígido, una escena con indicadores `0x37` y tablas separadas de texturas y paletas con terminadores a cero. Las listas de dibujo y los atributos se alinean a 32 bytes. Los triángulos GX (`0x90`) usan el byte de matriz 0 y cuatro índices u16 para posición y normal float32, blanco RGBA8 y UV float32 con origen arriba. El material y el mapa de textura proceden de la ranura 0 de la gorra Up con las dimensiones ajustadas. En los demás peinados Up y Middle conservan el contorno invertido de 0,09 con el material 4 de la gorra. El escritor puede dividir cada capa en varias mallas.
 
-La textura C8 usa bloques de 8×4 y una paleta RGB5A3 opaca integrada. `--colour` y `--colour2` eligen texturas de pelo de Parts de 2008 del 0 al 13. Por defecto se usa el castaño 7 y se repite para el segundo color. El conversor aproxima cada tinte con la mediana RGB de los píxeles opacos, mezcla los tintes antes de cuantizar y deja la iluminación a GX. Las 14 texturas RGBA8 empiezan en `0x483E0` de Parts con paso `0x4040`. El juego las elige con `+0x1B94` en `0x806DE848`. Las tablas de Common que selecciona `0x806C3498` colorean las expresiones, incluidas las cejas. Sustituir la paleta integrada por una de cara alteraría los colores. La vista previa usa iluminación sencilla y prueba alfa. Falta comprobar el resultado en el juego.
+La textura C8 usa bloques de 8×4. Los índices guardan el par (gris, peso del primer color), así que sirven para cualquier color: al final del archivo van 14 paletas RGB5A3 de 512 bytes, una por color de pelo de 2008, y 16 bytes de cierre (`HCOL`, cantidad, posición de la primera, 0). El tinte de cada color es la mediana RGB de los píxeles opacos de su textura en Parts (`0x483E0`, paso `0x4040`).
+
+### En el juego
+
+Parche `wiicompiled-head-extra` (`hle/mlb/head_extra.cpp`), apagado por defecto. Con `MLBPP_HEAD_EXTRA=1` y `MLBPP_HEAD_EXTRA_DIR=<carpeta>`, cada archivo `NN.pj7m` reemplaza el peinado NN del juego: el jugador que lo tenga (`+0x1BA8`, el número menos uno) lleva el nuevo con su propio color (`+0x1B94`), y su pieza original no se dibuja. Los peinados sin archivo siguen siendo los del juego y un calvo (−1) sigue calvo. `MLBPP_HEAD_EXTRA_PJ7M=<archivo>` pone uno a todos. Comprobado en el partido automático (22/12/2026, 21 reemplazos, 60 s): 59,8 fps, p95 17,1 ms.

@@ -63,18 +63,18 @@ Run from the repository root with the EDIT file in `local/pp2026/chk/` and the e
 ```powershell
 python -I tools/pp2026/hair_pj7m.py fit
 python -I tools/pp2026/hair_pj7m.py build 001 local/pp2026/out/pM_U_hair_001.pj7m
-python -I tools/pp2026/hair_pj7m.py build 045 --met --lod middle local/pp2026/out/pM_M_hair_045_met.pj7m
+python -I tools/pp2026/hair_pj7m.py pack local/pp2026/out/set1 9=53 15=28   # 2008 = 2026
 python -I tools/pp2026/hair_pj7m.py preview 001 --met --stock-hair 15 local/pp2026/out/render_fix_001.png
 python -I tools/pp2026/test_hair_pj7m.py
 ```
 
-Both `build` and `preview` accept `--lod up|middle|long` and `--met`. Up uses head 0 PVUD. Middle and Long use the corresponding `s_` positions and indices with PVUD shading data. These sources often coincide, so choosing Middle may leave the triangle count unchanged. The helmet option selects the dedicated mesh when present. Styles 001–010 lack it and fall back to regular hair with a warning. The preview rasterizes the re-read model with the corresponding head, a sample face, grey headgear and a depth buffer.
+`build` and `preview` accept `--lod up|middle|long`, `--colour 0..13` and `--colour2`; `--met` only swaps the cap for the helmet in the preview. The 14 styles with a mesh for headgear (`_met`: 045, 046, 049, 053, 061, 068, 072, 079, 081, 116, 118, 121, 124, 132) always use it: a 2008 player is never bare-headed, and the other mesh left the nape bald (045, 068). `pack` makes the folder of replacements: `01.pj7m`…`21.pj7m`, one per hairstyle of the game.
 
 ### Fit in head space
 
 `fit` writes `fit.json`. Builds recompute the same transform. Both models use +Y up and +Z forward. Compare `EDIT_model_face_0.geo` with mesh 0 of `pM_U_head_cap`, excluding the brim and outlines. The X spans give a uniform scale of 7.591 / 0.751003 ≈ **10.107821**. Align the chin minima and the midpoints of the Z bounds, keeping X centered. Apply **p′ = 10.107821 p + (0, 0.049663, −0.024707)**. The attachment takes the head's final matrix. Baking in another node 17 rotation would turn the hair twice.
 
-Mesh 2 gives a twelve-sided crown centered at Z ≈ 0.045 with apothem 3.846. For 001 the converter splits triangles at Y = 0.10 and 1.17 to clear the separate stock hair. It tapers into the crown at Y = 1.32 (1.27 for Long), leaving 0.03 clearance there. It omits the angular stretch, approximate skin projection and black outline shell for this style.
+Mesh 2 gives a twelve-sided crown centered at Z ≈ 0.045 with apothem 3.846. What goes past Y = 1.32 is tucked inside the crown with a clearance of 0.03. Left as they come: the separate pieces away from the head (the ponytails of 038, 040, 050) and the volume of an afro, told apart because most of its surface above the rim is beyond 1.25 radii (053: 71%; the next one, 12%). The three pieces of 047's braid are apart in 2026 and are joined without deforming them. There is no black outline: the locks are open surfaces and its inside would show. Automatic check of the 139 styles (three views): no new black areas, tears or detached pieces.
 
 ### Why a dark band appeared
 
@@ -88,4 +88,8 @@ In the EDIT archive, 001 has a grayscale BC7 `bsm` (128×128, every alpha 255) a
 
 The big-endian header starts at zero. Resolve each `0x40000000 | offset` reference relative to this file before drawing. The type 9 root points to a single rigid node, scene flags `0x37` and separate texture and palette tables with zero terminators. Display lists and arrays are 32-byte aligned. GX triangles (`0x90`) use matrix byte 0 and four u16 indices for float32 position and normal, white RGBA8 and float32 UV in top-origin order. The material and texmap use Up cap slot 0 with adjusted dimensions. For other styles Up and Middle retain the reversed 0.09 outline using cap material 4. The writer may split each layer into several meshes.
 
-The C8 texture uses 8×4 tiles and an embedded opaque RGB5A3 palette. `--colour` and `--colour2` select 2008 Parts hair textures 0–13. The primary defaults to brown 7, the secondary to the primary. The converter uses the median opaque RGB of each texture as an approximation, mixes the tints before quantization and leaves lighting to GX. The 14 RGBA8 textures start at Parts offset `0x483E0` with stride `0x4040`. The game selects them using `+0x1B94` at `0x806DE848`. The Common tables selected by `0x806C3498` color expressions, including brows. Substituting a face palette would corrupt the baked colors. The preview uses simple lighting and alpha rejection. In-game results remain unverified.
+The C8 texture uses 8×4 blocks. Its indices keep the pair (grey, weight of the first colour), so they serve any colour: at the end of the file go 14 RGB5A3 palettes of 512 bytes, one per 2008 hair colour, and a 16-byte trailer (`HCOL`, count, offset of the first, 0). Each tint is the median RGB of the opaque pixels of its Parts texture (`0x483E0`, stride `0x4040`).
+
+### In the game
+
+Patch `wiicompiled-head-extra` (`hle/mlb/head_extra.cpp`), off by default. With `MLBPP_HEAD_EXTRA=1` and `MLBPP_HEAD_EXTRA_DIR=<folder>`, each `NN.pj7m` replaces the game's hairstyle NN: a player who has it (`+0x1BA8`, the number minus one) wears the new one in his own colour (`+0x1B94`), and his original piece is not drawn. Hairstyles without a file stay the game's and a bald player (−1) stays bald. `MLBPP_HEAD_EXTRA_PJ7M=<file>` gives one to everybody. Checked in the automatic match (22 Dec 2026, 21 replacements, 60 s): 59.8 fps, p95 17.1 ms.

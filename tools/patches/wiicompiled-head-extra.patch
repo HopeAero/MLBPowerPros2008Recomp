@@ -22,10 +22,10 @@ index 70c89ea..bf711eb 100644
      set(kMem2Lo, (lo2 + size2 + 31) & ~31u);
 diff --git a/runtime/src/hle/mlb/head_extra.cpp b/runtime/src/hle/mlb/head_extra.cpp
 new file mode 100644
-index 0000000..cc03a1d
+index 0000000..1ffb44f
 --- /dev/null
 +++ b/runtime/src/hle/mlb/head_extra.cpp
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,306 @@
 +// Optional rigid attachment after an ordinary player's head (MLBPP_HEAD_EXTRA=1).
 +// RL8E54, reverse-engineering notes section 24. No change to the queued head or its shared model.
 +#include <algorithm>
@@ -34,6 +34,8 @@ index 0000000..cc03a1d
 +#include <cstdlib>
 +#include <cstring>
 +#include <fstream>
++#include <string>
++#include <vector>
 +
 +#include "abi_bridge.h"
 +#include "gx_guest_write.h"
@@ -49,7 +51,20 @@ index 0000000..cc03a1d
 +constexpr uint32_t kModelVtable = 0x80146798, kHeadVtable = 0x80D5F708;
 +constexpr uint32_t kContext = 0x120, kMarker = 0x13C, kBytes = 0x140;
 +constexpr uint32_t kPJ7M = 0x504A374D;
-+uint32_t arena = 0, hair = 0;
++uint32_t arena = 0;
++
++// Hair models: [0] for every player (a test), [1..21] in place of the game's hairstyle 1..21 (C+0x1BA8 is
++// that number minus one, -1 none). Each brings a palette per hair colour (C+0x1B94, 0..13).
++constexpr uint32_t kStyles = 21;
++struct Hair { uint32_t model = 0, tlut = 0, palettes = 0, colours = 0; };
++Hair g_hair[kStyles + 1];
++bool g_anyHair = false;
++
++const Hair* HairOf(uint32_t c) {
++    const uint32_t style = Memory::Read32(c + 0x1BA8);
++    if (style < kStyles && g_hair[style + 1].model) return &g_hair[style + 1];
++    return g_hair[0].model ? &g_hair[0] : nullptr;
++}
 +
 +bool Valid(uint32_t addr, uint32_t size) {
 +    return addr >= 0x80000000 && !(addr & 3) && Memory::Contains(addr, size);
@@ -170,7 +185,7 @@ index 0000000..cc03a1d
 +}
 +
 +void Pose(uint32_t h) {
-+    if (hair) {
++    if (g_anyHair) {
 +        std::memcpy(Memory::GetPointer(arena + 0xC0, 48), Memory::GetPointer(h + 0xC0, 48), 48);
 +        return;
 +    }
@@ -189,14 +204,14 @@ index 0000000..cc03a1d
 +// Keep the saved register file and all head-specific work out of the disabled path.
 +MKW_PPC_NO_INLINE void DrawEnabled(CpuContext* ctx) {
 +    const uint32_t h = ctx->gpr[3];
-+    // The game's own hair piece (Parts pack 0x686, drawable C+0xF50, style C+0x1B94; 0x806D8F7C selects it) would
-+    // poke through the new hair: with a hair model loaded, skip it for the characters that get one.
-+    if (hair && h >= 0xA00 && HeadSet(h - 0xA00)) return;
++    // The game's own hair piece (Parts pack 0x686, drawable C+0xF50; 0x806D8F7C selects it) would poke through
++    // the new hair: skip it for the characters that get one.
++    if (g_anyHair && h >= 0xA00 && HeadSet(h - 0xA00) && HairOf(h - 0xF50)) return;
 +    // MLBPP_HEAD_EXTRA_HIDEHEAD=1 (diagnostic): skip the head itself, to see what covers the extra model.
 +    static const bool hideHead = [] { const char* v = std::getenv("MLBPP_HEAD_EXTRA_HIDEHEAD"); return v && *v == '1'; }();
 +    const uint32_t set = HeadSet(h);
 +    if (!(hideHead && set)) func_80015C10(ctx);
-+    if (!set || Memory::Read32(arena + kMarker) != (arena ^ hair)) return;
++    if (!set || Memory::Read32(arena + kMarker) != ~arena) return;
 +    const uint32_t sda = ctx->gpr[13];
 +    // The same defaults used by 0x80015A98. Borrow the one-pass handler for this synchronous
 +    // call and copy the default material context so its temporary root belongs to this draw.
@@ -204,8 +219,14 @@ index 0000000..cc03a1d
 +    const uint32_t context = Memory::Read32(sda - 0x70D8);
 +    if (!Valid(handler, 0x10) || Memory::Read32(handler) != 0x80168A08 ||
 +        !Valid(context, 0x1C) || Memory::Read32(context) != 0x80168960) return;
-+    const uint32_t model = hair ? hair : EarGuard(set);
++    const uint32_t c = h - 0x550;
++    const Hair* hair = g_anyHair ? HairOf(c) : nullptr;
++    const uint32_t model = g_anyHair ? (hair ? hair->model : 0) : EarGuard(set);
 +    if (!model) return;
++    if (hair && hair->palettes) {
++        const uint32_t colour = Memory::Read32(c + 0x1B94);
++        Memory::Write32(hair->tlut + 8, hair->palettes + 512 * (colour < hair->colours ? colour : 0));
++    }
 +
 +    std::memcpy(Memory::GetPointer(arena + kContext, 0x1C), Memory::GetPointer(context, 0x1C), 0x1C);
 +    std::memcpy(Memory::GetPointer(arena + 0x30, 16), Memory::GetPointer(h + 0x30, 16), 16);
@@ -231,48 +252,76 @@ index 0000000..cc03a1d
 +    *ctx = saved;
 +
 +    static uint32_t seen = 0;
-+    const uint32_t c = h - 0x550, role = Memory::Read32(c + 0x1B74);
++    const uint32_t role = Memory::Read32(c + 0x1B74);
 +    if (!(seen & (1u << role))) {
 +        seen |= 1u << role;
-+        std::fprintf(stderr, "[head-extra] drew role=%u index=%u H=%08x model=%08x\n",
-+                     role, Memory::Read32(c + 0x50), h, model);
++        std::fprintf(stderr, "[head-extra] drew role=%u index=%u H=%08x model=%08x style=%d colour=%u\n",
++                     role, Memory::Read32(c + 0x50), h, model, static_cast<int>(Memory::Read32(c + 0x1BA8)),
++                     Memory::Read32(c + 0x1B94));
 +    }
 +}
 +}  // namespace
 +
++// MLBPP_HEAD_EXTRA=1 with MLBPP_HEAD_EXTRA_DIR=<folder>: 01.pj7m .. 21.pj7m replace the game's hairstyles, a
++// missing one stays the game's. MLBPP_HEAD_EXTRA_PJ7M=<file>: one model for everybody. Neither: the test marker.
 +uint32_t ReserveGuestMemory(uint32_t low, uint32_t high) {
-+    arena = hair = 0;
++    arena = 0;
++    g_anyHair = false;
++    for (Hair& hair : g_hair) hair = {};
 +    const char* flag = std::getenv("MLBPP_HEAD_EXTRA");
 +    if (!flag || std::strcmp(flag, "1") != 0) return high;
-+    const char* path = std::getenv("MLBPP_HEAD_EXTRA_PJ7M");
-+    std::ifstream file;
-+    uint32_t size = 0;
-+    if (path && *path) {
-+        file.open(path, std::ios::binary | std::ios::ate);
-+        const std::streamoff length = file.tellg();
++    const char* one = std::getenv("MLBPP_HEAD_EXTRA_PJ7M");
++    const char* folder = std::getenv("MLBPP_HEAD_EXTRA_DIR");
++    std::vector<char> files[kStyles + 1];
++    uint32_t bytes = kBytes;
++    for (uint32_t i = 0; i <= kStyles; ++i) {
++        std::string path;
++        if (i == 0) path = one ? one : "";
++        else if (folder && *folder) path = std::string(folder) + (i < 10 ? "/0" : "/") + std::to_string(i) + ".pj7m";
++        if (path.empty()) continue;
++        std::ifstream file(path, std::ios::binary | std::ios::ate);
++        const std::streamoff length = file ? static_cast<std::streamoff>(file.tellg()) : 0;
 +        if (length < 0x28 || length > 1024 * 1024) {
-+            std::fprintf(stderr, "[head-extra] missing or invalid PJ7M file\n");
-+            return high;
++            if (file || i == 0) std::fprintf(stderr, "[head-extra] missing or invalid: %s\n", path.c_str());
++            continue;
 +        }
-+        size = static_cast<uint32_t>(length);
++        files[i].resize(static_cast<size_t>(length));
++        if (!file.seekg(0).read(files[i].data(), length)) files[i].clear();
++        bytes += (static_cast<uint32_t>(files[i].size()) + 31u) & ~31u;
 +    }
-+    const uint32_t bytes = kBytes + size, base = (high - bytes) & ~31u;
-+    if (high < bytes || base < low || base - low < 0x033DF800 || !Valid(base, bytes)) return high;
-+    if (size) {
-+        const uint32_t data = base + kBytes;
-+        if (!file.seekg(0).read(reinterpret_cast<char*>(Memory::GetPointer(data, size)), size) ||
-+            !RelocateHair(data, size)) {
-+            std::fprintf(stderr, "[head-extra] unsupported PJ7M layout\n");
-+            return high;
++    const uint32_t base = (high - bytes) & ~31u;
++    if (high < bytes || base < low || base - low < 0x033DF800 || !Valid(base, bytes)) {
++        std::fprintf(stderr, "[head-extra] no room for %u bytes\n", bytes);
++        return high;
++    }
++    uint32_t data = base + kBytes;
++    for (uint32_t i = 0; i <= kStyles; ++i) {
++        const uint32_t size = static_cast<uint32_t>(files[i].size());
++        if (!size) continue;
++        std::memcpy(Memory::GetPointer(data, size), files[i].data(), size);
++        if (!RelocateHair(data, size)) {
++            std::fprintf(stderr, "[head-extra] unsupported PJ7M layout: style %u\n", i);
++            continue;
++        }
++        Hair& hair = g_hair[i];
++        hair.model = data;
++        hair.tlut = Memory::Read32(Memory::Read32(Memory::Read32(data + 0xC) + 0xC));
++        // hair_pj7m.py's trailer: "HCOL", palettes, offset of the first one (512 bytes each).
++        const uint32_t end = data + size - 16, count = Memory::Read32(end + 4), first = Memory::Read32(end + 8);
++        if (Memory::Read32(end) == 0x48434F4C && count && count <= 64 && !(first & 31) && first < size &&
++            count * 512 <= size - first) {
++            hair.palettes = data + first;
++            hair.colours = count;
 +        }
 +        GxGuestWrite::NotifyWrite(data, size);
-+        hair = data;
++        g_anyHair = true;
++        data += (size + 31u) & ~31u;
 +    }
 +    arena = base;
 +    std::memset(Memory::GetPointer(base, kBytes), 0, kBytes);
 +    Memory::Write32(base, kModelVtable);
-+    Memory::Write32(base + kMarker, base ^ hair);
-+    std::fprintf(stderr, "[head-extra] drawable at %08x\n", base);
++    Memory::Write32(base + kMarker, ~base);
++    std::fprintf(stderr, "[head-extra] drawable at %08x, %u bytes\n", base, bytes);
 +    return base;
 +}
 +}  // namespace head_extra

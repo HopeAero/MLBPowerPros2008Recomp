@@ -2,11 +2,11 @@
 
 Estado para la próxima sesión o IA. Se sobrescribe al cerrar cada tanda de trabajo; el historial está en `git log -p docs/traspaso.md`. Las secciones de abajo son notas por fase de sesiones anteriores.
 
-## Peinados de Pawapuro 2026 en 2008 (18 de diciembre de 2026, rama `port-settings`, sin commit)
+## Peinados de Pawapuro 2026 en 2008 (22 de diciembre de 2026, rama `release-0.2.1`)
 
 - **Fuente:** `PM_D_EDIT.CHK` del volcado del usuario de Pawapuro 2026 (`D:\Power Pros 2026`), copia privada en
   `local/pp2026/chk/`. Formato en `docs/pp2026-partes.md`. 2008 **sí** tiene pelo como pieza aparte (pack Parts `0x686`, 31 modelos,
-  dibujable `C+0xF50`, estilo `C+0x1B94`, 14 texturas RGBA8 de color; ver `local/pp2026/astra-hair-render-report.md`).
+  dibujable `C+0xF50`, estilo `C+0x1BA8`, color `C+0x1B94` con 14 texturas RGBA8; ver `local/pp2026/astra-hair-render-report.md`).
   Los peinados nuevos van como modelo extra rígido y el pelo original se oculta (si no, asoma: era la franja oscura).
 - **Herramientas** (`tools/pp2026/`, pruebas sintéticas pasan): `pp2026_parts.py` (lista y exporta a OBJ/PNG),
   `hair_pj7m.py` (ajuste a la cabeza de 2008 ×10,108, recorte bajo la visera, PJ7M Up/Middle/Long y `_met`, vista
@@ -18,10 +18,14 @@ Estado para la próxima sesión o IA. Se sobrescribe al cerrar cada tanda de tra
   corrida por modo): el modelo sigue la cabeza de bateador, pitcher y fildeadores, 59,8 fps, p95 17,1 ms igual que sin
   él; con `pM_U_hair_001` el pelo sale bajo el casco del bateador. Con el pelo original oculto (`C+0xF50` se salta en
   el mismo envoltorio) desaparece la franja oscura (`local/pp2026/out/hook/nostock.png`).
-- **Falta:** color de pelo del jugador (paleta `C+0x1CC`; ahora usa la primera de Common), elegir Up/Middle/Long y
-  `_met` por la selección viva, estilo por jugador (guardado aparte) y fila en el editor de apariencia
-  (`0x805863A8`), vista previa del editor, Success/MLB Life, convertir los ~139 estilos. Informes de Astra en
-  `local/pp2026/astra-*.md`.
+- **22/12:** estilo y color por jugador. `MLBPP_HEAD_EXTRA_DIR=<carpeta>` con `01.pj7m`…`21.pj7m` (`hair_pj7m.py pack`)
+  reemplaza cada peinado del juego; el jugador conserva su color (paletas `HCOL` en el archivo). Los 139 estilos,
+  revisados sin manchas negras ni roturas (`local/pp2026/audit_fit.py catalogue`, `audit_report.py`; hojas en
+  `local/pp2026/out/fit2008/`). **Comprobado** en el partido automático: 21 reemplazos, 59,8 fps, p95 17,1 ms
+  (`local/pp2026/out/hook/set1_zoom.png`).
+- **Falta:** la vista previa del editor (`0x805863A8`), Success y MLB Life en el juego; Middle/Long por distancia (hoy
+  siempre Up); **agregar** peinados además de los 21 (el objeto de piezas de `0x806EBADC` tiene tamaño fijo y el estilo
+  extra se guardaría aparte); empaquetarlo para jugadores (convertidor desde su propio volcado de 2026).
 
 ## PORT SETTINGS: los ajustes del launcher dentro del juego (15 de diciembre de 2026, rama `port-settings`, en curso)
 

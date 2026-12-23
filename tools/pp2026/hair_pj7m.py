@@ -425,6 +425,9 @@ def main():
         if command == "preview":
             cmd.add_argument("--stock-hair", type=int, help="also draw a dark 2008 hair model, e.g. 15")
         cmd.add_argument("out", type=Path)
+    cmd = cmds.add_parser("pack", help="folder for MLBPP_HEAD_EXTRA_DIR")
+    cmd.add_argument("out", type=Path)
+    cmd.add_argument("pairs", nargs="+", metavar="GAME=STYLE", help="2008 hairstyle 1..21 = 2026 style, e.g. 9=53")
     args = parser.parse_args()
     try:
         models, tex = parts.read((parts.OUT.parent / "chk/PM_D_EDIT.CHK").read_bytes())
@@ -435,6 +438,15 @@ def main():
             print("Up cap meshes 0 and 2 give the face and rim. Long 001 uses a lower tuck.")
             print(report)
             output(parts.OUT / "fit.json", ".json").write_text(report, encoding="ascii")
+            return
+        if args.command == "pack":
+            maps = parts.colour_maps(tex)
+            for pair in args.pairs:
+                game, style = map(int, pair.split("="))
+                if not 1 <= game <= 21:
+                    raise ValueError("the game's hairstyles are 1..21")
+                data = build(models, maps, transform, style, False, "up")[0]
+                output(args.out / f"{game:02d}.pj7m", ".pj7m").write_bytes(data)
             return
         hair = build(models, parts.colour_maps(tex), transform, args.style, args.met, args.lod,
                      args.colour, args.colour2)
