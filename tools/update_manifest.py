@@ -19,7 +19,7 @@ PIECES = {
     "core": [
         "workspace/LocalBuild.ps1", "workspace/Update.ps1", "workspace/NativeBuildFlags.ps1",
         "workspace/VERSION", "workspace/ProgramItems.ps1",
-        "workspace/config", "workspace/launcher", "workspace/src/runtime", "workspace/src/aurora-main",
+        "workspace/config", "workspace/launcher", "workspace/mods", "workspace/src/runtime", "workspace/src/aurora-main",
         "toolkit/nodtool.exe",
     ],
     "studios": [
@@ -71,7 +71,8 @@ def check_coverage(root: Path) -> None:
     for name, roots in PIECES.items():
         for rel in piece_files(root, roots):
             owners.setdefault(rel, []).append(name)
-    errors = []
+    errors = [f"root with a space (the manifest is split on spaces): {r}"
+              for roots in PIECES.values() for r in roots if " " in r]
     stray = sorted(f.relative_to(root).as_posix() for f in root.rglob("*")
                    if f.is_file() and f.relative_to(root).as_posix() not in owners
                    and f.relative_to(root).as_posix() != MANIFEST)

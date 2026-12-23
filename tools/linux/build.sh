@@ -433,6 +433,15 @@ for dir in config wii_bootstrap; do
 done
 mkdir -p "$install_dir/launcher"
 [[ -n $stage_dir ]] || mkdir -p "$install_dir/mods" "$install_dir/UserData"
+# The mods that come with the game (mods/, e.g. SuccessPlayers) are refreshed next to the player's own. An update
+# stages into <install>.staging and leaves mods alone, so there they go straight to the install.
+mods_dir=${install_dir%.staging}/mods
+if [[ -d $mods_dir ]]; then
+    for mod in mods/*/; do
+        rm -rf "$mods_dir/$(basename "$mod")"
+        cp -r "$mod" "$mods_dir/" || echo "warning: could not install ${mod%/}" >&2
+    done
+fi
 cp -f assets/launcher/*.png "$install_dir/launcher/"
 (( skip_studio )) || cp -f "$studio_build/TextureStudio" "$install_dir/"
 [[ -f ${studio_build/texture-studio/season-studio}/SeasonStudio ]] && cp -f "${studio_build/texture-studio/season-studio}/SeasonStudio" "$install_dir/"

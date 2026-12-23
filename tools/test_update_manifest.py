@@ -106,6 +106,17 @@ class UpdateManifestTests(unittest.TestCase):
         self.assertIn("MLB-Power-Pros-2008-SteamDeck-0.1.8.tar.gz", str(cm.exception))
         self.assertFalse((out / "update-manifest.txt").exists())
 
+    def test_roots_have_no_spaces(self):
+        # the launcher and Update.ps1 split the manifest's lines on spaces
+        saved = list(um.PIECES["core"])
+        try:
+            um.PIECES["core"].append("AR Tools")
+            with self.assertRaisesRegex(ValueError, "root with a space"):
+                um.check_coverage(self.base)
+        finally:
+            um.PIECES["core"][:] = saved
+        um.check_coverage(self.base)
+
 
 if __name__ == "__main__":
     unittest.main()

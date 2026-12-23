@@ -215,6 +215,18 @@ foreach ($name in 'config', 'wii_bootstrap') {
     if (Test-Path $dir) { Copy-Item $dir $game -Recurse -Force }
 }
 [IO.File]::WriteAllText((Join-Path $game 'version.txt'), "$mlbppVersion`n")
+# Player mods live in Game\mods (the launcher's MODS screen); a reinstall or update never touches them. The mods
+# that come with the game (repository mods/, e.g. SuccessPlayers) are refreshed there, also when an update stages
+# the program: which ones are on (Config.toml) is kept, and a failure is only a warning.
+$gameMods = Join-Path $Install 'Game\mods'
+New-Item -ItemType Directory -Force $gameMods | Out-Null
+foreach ($mod in Get-ChildItem (Join-Path $workspace 'mods') -Directory -ErrorAction SilentlyContinue) {
+    try {
+        $dest = Join-Path $gameMods $mod.Name
+        if (Test-Path -LiteralPath $dest) { Remove-Item -Recurse -Force -LiteralPath $dest }
+        Copy-Item -LiteralPath $mod.FullName $gameMods -Recurse -Force
+    } catch { Write-Output "warning: mod $($mod.Name): $($_.Exception.Message)" }
+}
 if ($Stage) {
     # Only the program: every name Get-ProgramItems lists must be here, or the build is incomplete.
     $missing = @(Get-ProgramItems | Where-Object { -not (Test-Path -LiteralPath (Join-Path $game $_)) })
@@ -224,15 +236,6 @@ if ($Stage) {
     return
 }
 New-Item -ItemType File -Force (Join-Path $game 'portable.txt') | Out-Null
-# Player mods live here (the launcher's MODS screen); a reinstall never touches them.
-New-Item -ItemType Directory -Force (Join-Path $game 'mods') | Out-Null
-# The mods that come with the game (repository mods/, e.g. SuccessPlayers): each is refreshed; the
-# player's own mods and which ones are on (Config.toml) are kept.
-foreach ($mod in Get-ChildItem (Join-Path $workspace 'mods') -Directory -ErrorAction SilentlyContinue) {
-    $dest = Join-Path (Join-Path $game 'mods') $mod.Name
-    if (Test-Path -LiteralPath $dest) { Remove-Item -Recurse -Force -LiteralPath $dest }
-    Copy-Item -LiteralPath $mod.FullName (Join-Path $game 'mods') -Recurse -Force
-}
 $userData = Join-Path $game 'UserData'
 New-Item -ItemType Directory -Force $userData | Out-Null
 $config = Join-Path $userData 'Config.toml'

@@ -80,10 +80,8 @@ Copy-Item "$Source\Launcher\NativeBuildFlags.ps1" $workspace
 Copy-Item "$root\config\wiicompiled\rl8e54.yml", "$root\config\wiicompiled\rl8e54-functions.map" "$workspace\config"
 Copy-Tree "$root\assets\launcher" "$workspace\launcher"
 Copy-Tree "$root\mods" "$workspace\mods"  # the mods that come with the game (LocalBuild.ps1 installs them)
-Copy-Tree "$root\tools\action-replay" "$Output\AR Tools"
-# LocalBuild.ps1 makes the AR codes' original values from the player's disc with these two.
-New-Item -ItemType Directory -Force "$workspace\config\action-replay" | Out-Null
-Copy-Item "$root\tools\action-replay\find_originals.py", "$root\tools\action-replay\ar_codes.csv" "$workspace\config\action-replay"
+# The AR code sheet and its tools; LocalBuild.ps1 makes the codes' original values from the player's disc with them.
+Copy-Tree "$root\tools\action-replay" "$workspace\config\action-replay" @('__pycache__')
 Copy-Tree "$Source\runtime" "$workspace\src\runtime" @('build', 'out', '.git')
 Copy-Tree "$Source\aurora-main" "$workspace\src\aurora-main" @('build', 'out', '.git')
 Copy-Tree $dependencies "$workspace\Dependencies"
