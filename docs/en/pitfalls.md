@@ -4,6 +4,9 @@
 
 Silent or misleading failures of the working environment, one dated line per pitfall. The handoff for each piece of work is in [../traspaso.md](../traspaso.md) (Spanish only).
 
+- **2026-12-23 · With MSAA, every interpolated GX shader variable must be `centroid`:** at the pixel centre, outside the
+  triangle, an alpha of 0 drops just below 0 and `tev_overflow_vec4f` turns it into 255 (as the console does): specks
+  and dashes along mesh seams. They are not cracks in the model: at x4 without MSAA they do not appear.
 - **2026-12-11 · Removing a native also needs `emit-build-shards`:** like a new address, one that stops being native
   makes the start fail with "Generated indirect dispatch profile 'base' omits translated winner 0x…". Run
   `emit-build-shards` (or the translate script) before building.

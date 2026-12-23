@@ -1569,6 +1569,8 @@ Investigación en `local/analysis/button-prompts/informe.md`; implementación en
   propios botones redondos grandes: X, Y, B = `0x400A8748`, `0x400A8790`, `0x400A87D8` (variante `+0x20`:
   `0x400A8820`, `0x400A8868`, `0x400A88B0`). El nativo `MLB_RunnerBoxes_8062F250` pone ahí `{0x1F, icono del mando}`
   mientras corre la función.
+  Los mismos recuadros salen al batear, y la función sigue preguntando por el canal que defiende (23 de diciembre de
+  2026): contra la CPU ese canal no tiene mando, así que el nativo usa los iconos del jugador que sí tiene uno.
 
 ### Bases por posición y dibujos de mando (15 de diciembre de 2026)
 

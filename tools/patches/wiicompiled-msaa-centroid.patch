@@ -2,7 +2,23 @@ diff --git a/aurora-main/lib/gx/shader.cpp b/aurora-main/lib/gx/shader.cpp
 index 5bbdc4d..77145d6 100644
 --- a/aurora-main/lib/gx/shader.cpp
 +++ b/aurora-main/lib/gx/shader.cpp
-@@ -1163,10 +1163,14 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
+@@ -1147,10 +1147,13 @@
+       fragmentFnPre += lighting_func(config, cc, i, false);
+       fragmentFnPre += lighting_func(config, cca, i, true);
+     } else {
+-      vtxOutAttrs += fmt::format("\n    @location({}) cc{}: vec4f,", vtxOutIdx++, i);
++      // Centroid, as the texture coordinates below: with MSAA a pixel on a triangle's edge took its colour at the
++      // pixel centre, outside the triangle, where an alpha of 0 goes just below it; tev_overflow_vec4f wraps that to
++      // 255 as the hardware does, and the seams of the meshes showed opaque specks.
++      vtxOutAttrs += fmt::format("\n    @location({}) @interpolate(perspective, centroid) cc{}: vec4f,", vtxOutIdx++, i);
+       vtxXfrAttrs += lighting_func(config, cc, i, false);
+       vtxXfrAttrs += lighting_func(config, cca, i, true);
+-      fragmentFnPre += fmt::format("\n    var rast{0} = in.cc{0};", i);
++      fragmentFnPre += fmt::format("\n    var rast{0} = clamp(in.cc{0}, vec4f(0.0), vec4f(1.0));", i);
+     }
+   }
+   for (int i = 0; i < info.sampledKColors.size(); ++i) {
+@@ -1163,10 +1166,14 @@
        continue;
      }
      const auto& tcg = config.tcgs[i];

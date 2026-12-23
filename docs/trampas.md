@@ -4,6 +4,9 @@
 
 Fallos silenciosos o engañosos del entorno de trabajo, una línea con fecha por trampa. El traspaso de cada tanda está en [traspaso.md](traspaso.md).
 
+- **2026-12-23 · Con MSAA, toda variable interpolada del shader GX va en `centroid`:** en el centro del píxel, fuera del
+  triángulo, un alfa de 0 baja apenas de 0 y `tev_overflow_vec4f` lo convierte en 255 (como la consola): puntos y
+  rayitas en las uniones de las mallas. No son grietas del modelo: a x4 sin MSAA no salen.
 - **2026-12-11 · Quitar una función nativa también pide `emit-build-shards`:** igual que una dirección nueva, una que
   deja de ser nativa hace fallar el arranque con «Generated indirect dispatch profile 'base' omits translated winner
   0x…». Correr `emit-build-shards` (o el script de traducción) antes de compilar.
