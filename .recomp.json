@@ -1,0 +1,20 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "MLB Power Pros 2008",
+  "wikidata": "Q6716555",
+  "system": "Wii",
+  "type": "recomp",
+  "project": "MLB Power Pros 2008 Recomp",
+  "status": "released",
+  "original": { "region": "USA", "serial": "RL8E54" },
+  "targets": ["Windows", "Linux", "Steam Deck"],
+  "toolchain": "Wiicompiled",
+  "approach": "Static recompilation: translated and compiled on the player's PC from their own disc",
+  "maintainers": [{ "name": "HopeAero", "link": "https://github.com/HopeAero" }],
+  "links": [
+    { "label": "Roadmap and progress", "url": "https://hopeaero.github.io/MLBPowerPros2008Recomp/" },
+    { "label": "Discussions", "url": "https://github.com/HopeAero/MLBPowerPros2008Recomp/discussions" },
+    { "label": "Nintendo Switch port", "url": "https://github.com/HopeAero/MLBPR2008-NX" }
+  ],
+  "notes": "Beta. Linux and Steam Deck are experimental. Own launcher with mods, roster, texture, season and stadium tools."
+}

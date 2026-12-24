@@ -2,6 +2,8 @@
 
 *English version: [README.md](README.md)*
 
+<a href="https://recomplauncher.com/game/mlbpowerpros2008recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Disponible en RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 Una **recompilación estática** de *MLB Power Pros 2008* (Wii, USA, `RL8E54`) a un programa nativo de Windows x64 y Linux x86_64, sobre el traductor y el runtime de [Wiicompiled](https://github.com/patchzyy/Wiicompiled), con launcher propio, mods y herramientas para editar texturas, rosters y estadios.
 
 **No es un emulador:** no hay intérprete de CPU ni JIT. El código PowerPC del juego (`main.dol` y `ovl_main.rel`) se traduce a C++ antes de jugar y se compila para la PC; lo que daba la consola (sistema operativo, gráficos, audio, disco, memoria NAND, mandos) lo reimplementa el runtime.
@@ -47,7 +49,7 @@ Una **recompilación estática** de *MLB Power Pros 2008* (Wii, USA, `RL8E54`) a
 
 Requisitos: Windows 10/11 de 64 bits, una GPU con Direct3D 12 o Vulkan, tu copia de *MLB Power Pros 2008* para Wii (USA, `RL8E54`) y unos 5 GB libres (el Setup ocupa 1 GB; el juego instalado 1,5 GB, más unos 2 GB desde la v0.1.8 para poder actualizarse desde el launcher).
 
-1. Descarga `MLB-Power-Pros-2008-Setup-v0.1.6.zip` de [Releases](https://github.com/HopeAero/MLBPowerPros2008Recomp/releases) (la última: `v0.1.6` beta) y descomprímelo en una carpeta tuya (no en Archivos de programa).
+1. Descarga `MLB-Power-Pros-2008-Setup-vX.Y.Z.zip` de la [última versión](https://github.com/HopeAero/MLBPowerPros2008Recomp/releases/latest) y descomprímelo en una carpeta tuya (no en Archivos de programa).
 2. Abre `MLBPowerPros2008-Setup.exe`, pulsa **ELEGIR DISCO** y elige tu copia (ISO, NKit, RVZ, WBFS, WIA, GCZ o CISO).
 3. Pulsa **INSTALAR**. El Setup comprueba que sea un volcado limpio de `RL8E54`, lo extrae, traduce el código y lo compila en tu PC.
 4. Pulsa **JUGAR** o usa el acceso directo del escritorio. Antes de cada partida se abre el launcher: API gráfica, pantalla, resolución, audio, controles, mods y herramientas.
