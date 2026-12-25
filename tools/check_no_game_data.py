@@ -6,6 +6,7 @@ would commit (staged by default, or every tracked file with --all) and fails on:
   - Nintendo/game file types (disc images, executables, archives, textures, audio, video, saves);
   - binary content;
   - files over 512 KiB;
+  - the AR codes' original values (ar_originals.csv, ar_revert_codes.txt);
   - long hex or base64 blobs (a lone 64-digit SHA-256 is allowed).
 Allowed binaries: original launcher art (assets/launcher/*.png), README screenshots of the project's own
 windows (docs/media/) and the original AI-generated sources the runtime's pictures are built from
@@ -33,6 +34,8 @@ BANNED_EXT = {
     # saves and dumps
     "sav", "gci", "raw", "dump", "dtm",
 }
+# made from the disc by tools/action-replay/find_originals.py: words of the game's program
+BANNED_NAMES = {"ar_originals.csv", "ar_revert_codes.txt"}
 MAX_BYTES = 512 * 1024
 # path -> SHA-256 of the reviewed content; a changed file is refused until it is reviewed again
 REVIEWED = {
@@ -59,6 +62,8 @@ def problems(path: str, data: bytes) -> list[str]:
     ext = path.rsplit(".", 1)[-1].lower() if "." in Path(path).name else ""
     if ext in BANNED_EXT:
         found.append(f"game file type .{ext}")
+    if Path(path).name in BANNED_NAMES:
+        found.append("original values of the game's program (made locally by find_originals.py)")
     # Original launcher art (not game content) is the only binary allowed in the repository.
     if path.startswith("assets/launcher/") and ext == "png":
         return [f"{len(data)} bytes (> 4 MiB)"] if len(data) > 4 * 1024 * 1024 else []
@@ -102,6 +107,7 @@ def install_hook() -> None:
 
 def demo() -> None:
     assert problems("a/main.dol", b"x") == ["game file type .dol"]
+    assert problems("tools/action-replay/ar_originals.csv", b"x")[0].startswith("original values")
     assert problems("x.txt", b"a\0b") == ["binary content"]
     assert problems("AR code labels.xlsx", b"PK\0") == ["binary content"]
     assert problems("x.md", b"sha256 " + b"ab" * 32) == []

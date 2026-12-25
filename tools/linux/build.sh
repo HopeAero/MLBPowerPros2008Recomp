@@ -433,6 +433,15 @@ for dir in config wii_bootstrap; do
 done
 mkdir -p "$install_dir/launcher"
 [[ -n $stage_dir ]] || mkdir -p "$install_dir/mods" "$install_dir/UserData"
+# The mods that come with the game (mods/, e.g. SuccessPlayers) are refreshed next to the player's own. An update
+# stages into <install>.staging and leaves mods alone, so there they go straight to the install.
+mods_dir=${install_dir%.staging}/mods
+if [[ -d $mods_dir ]]; then
+    for mod in mods/*/; do
+        rm -rf "$mods_dir/$(basename "$mod")"
+        cp -r "$mod" "$mods_dir/" || echo "warning: could not install ${mod%/}" >&2
+    done
+fi
 cp -f assets/launcher/*.png "$install_dir/launcher/"
 (( skip_studio )) || cp -f "$studio_build/TextureStudio" "$install_dir/"
 [[ -f ${studio_build/texture-studio/season-studio}/SeasonStudio ]] && cp -f "${studio_build/texture-studio/season-studio}/SeasonStudio" "$install_dir/"
@@ -454,6 +463,10 @@ if [[ ! -f $install_dir/Data/sys/main.dol ]] || ! cmp -s "$dol" "$install_dir/Da
     rm -rf "$install_dir/Data"
     cp -al "$data" "$install_dir/Data" 2>/dev/null || cp -a "$data" "$install_dir/Data"
 fi
+# The original values behind the Action Replay codes, read from this disc (they are words of the game's program, so
+# they never ship). Not needed to play.
+python3 -I tools/action-replay/find_originals.py tools/action-replay/ar_codes.csv "$dol" "$rel" "$install_dir/AR Codes" ||
+    echo "warning: could not make the AR code list" >&2
 # Relative to UserData/ (where Config.toml is), so the folder can be moved or copied to another
 # machine, a Steam Deck for example.
 python3 -I - "$install_dir/UserData/Config.toml" ../Data <<'EOF'

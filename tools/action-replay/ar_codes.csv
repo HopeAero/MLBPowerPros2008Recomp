@@ -1,224 +1,44 @@
 Category,Code,Line,Location (address),AR code,Byte size,Right side (min-max),Description
-Game Settings,Ballpark Select,1,,0106D47F 000000xx,,0-27
-Game Settings,Day/Night,1,,0106D472 0000000x,,0-1,"Day = 0, Night = 1."
-Game Settings,Weather,1,,0106D5AD 000000xx,,,"Rain = 69, Fair = 61."
-Game Settings,Extra Inning Rule,1,,011110D3 0000000x,,,"Off = 0, 12 innings = 1, 15 = 2, 20 = 3, Special = 4."
-Game Settings,Innings,1,,01053301 0000000x,,0-9,0-9
-Game Settings,Mercy Rule,1,,01053327 000000xx,,0-64,0-64
-In-Game,Home Score,1,,010541DB 0000000x,,0-99
-In-Game,Opponent Score,1,,01054A77 0000000x,,0-99
-In-Game,Special Bats (work in progress),1,,0105AB1F 0000000x,,,Bat ID per slot (see Value Lists: Special Bats).
-In-Game,Special Bats (work in progress),2,,0105AC03 0000000x
-In-Game,Special Bats (work in progress),3,,0105ACE7 0000000x
-In-Game,Special Bats (work in progress),4,,0105ADCB 0000000x
-In-Game,Special Bats (work in progress),5,,0105AEAF 0000000x
-In-Game,Special Bats (work in progress),6,,0105AF93 0000000x
-In-Game,Special Bats (work in progress),7,,0105B077 0000000x
-In-Game,Special Bats (work in progress),8,,0105B15B 0000000x
-In-Game,Special Bats (work in progress),9,,0105B23F 0000000x
-In-Game,Special Bats (work in progress),10,,0105B323 0000000x
-In-Game,Special Bats (work in progress),11,,0105B407 0000000x
-In-Game,Special Bats (work in progress),12,,0105B4EB 0000000x
-In-Game,Special Bats (work in progress),13,,0105CEE7 0000000x
-In-Game,Special Bats (work in progress),14,,0105CFCB 0000000x
-In-Game,Special Bats (work in progress),15,,0105D0AF 0000000x
-In-Game,Special Bats (work in progress),16,,0105D193 0000000x
-In-Game,Special Bats (work in progress),17,,0105D277 0000000x
-In-Game,Special Bats (work in progress),18,,0105D35B 0000000x
-In-Game,Special Bats (work in progress),19,,0105D43F 0000000x
-In-Game,Special Bats (work in progress),20,,0105D523 0000000x
-In-Game,Special Bats (work in progress),21,,0105D607 0000000x
-In-Game,Special Bats (work in progress),22,,0105D6EB 0000000x
-In-Game,Special Bats (work in progress),23,,0105D7CF 0000000x
-In-Game,Best Try for Hitters,1,,010539CB 00000001
-In-Game,Best Try for Hitters,2,,010539CC 00000000
-In-Game,Custom Arm Strength (only at 15),1,,04D11B54 437A0000
-In-Game,Custom Arm Strength (only at 15),2,,04D11B94 437A0000
-In-Game,Custom Arm Strength (only at 15),3,,04D11BD4 437A0000
-In-Game,Custom Run Speed (only at 15) ,1,,04E6B0A4 3E75C28F
-In-Game,Stretch Only,1,,046F0A4C 38800000
-In-Game,Stretch Only,2,,046F1964 38800000
-In-Game,Stretch Only,3,,046F2B78 38800000
-Success Mode: Events,Dr. Goodjob,1,0x8074D330,0474D330 3B392508,4 bytes (32-bit),,"Event window: Year 1, Month 3, Week 1 to Year 2, Month 10, Week 4."
-Success Mode: Events,Dr. Goodjob,2,0x8074D340,0474D340 3B80002C,4 bytes (32-bit)
-Success Mode: Events,Dr. Goodjob,3,0x8074D390,0474D390 2C1C002E,4 bytes (32-bit)
-Success Mode: Events,Dr. Goodjob,4,0x80D8250A,00D8250A 00000064,1 byte (8-bit)
-Success Mode: Events,Dr. Goodjob,5,0x80D82516,00D82516 00000064,1 byte (8-bit)
-Success Mode: Events,Dr. Goodjob,6,0x80D82D10,04D82D10 40002C08,4 bytes (32-bit)
-Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,1,0x8074D330,0474D330 3B392520,4 bytes (32-bit)
-Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,2,0x8074D340,0474D340 3B80002E,4 bytes (32-bit)
-Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,3,0x8074D390,0474D390 2C1C002F,4 bytes (32-bit)
-Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,4,0x80D82522,00D82522 00000064,1 byte (8-bit)
-Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,5,0x8031A078,0031A078 000000FE,1 byte (8-bit)
-Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,6,0x8031A079,0031A079 0000006E,1 byte (8-bit)
-Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,7,0x8031A07A,0031A07A 000000FC,1 byte (8-bit)
-Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,8,0x8031A07B,0031A07B 000000EE,1 byte (8-bit)
-Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,9,0x81039820,01039820 00000002,1 byte (8-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,1,0x8074D330,0474D330 3B39261C,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,2,0x8074D340,0474D340 3B800043,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,3,0x8074D390,0474D390 2C1C0044,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,4,0x80D8261E,00D8261E 00000064,1 byte (8-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,5,0x80835B00,04835B00 7C661B78,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,6,0x80835B04,04835B04 A09F0002,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,7,0x80835B08,04835B08 28048300,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,8,0x80835B0C,04835B0C 40820020,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,9,0x80835B10,04835B10 A09F0010,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,10,0x80835B14,04835B14 28040032,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,11,0x80835B18,04835B18 40820014,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,12,0x80835B1C,04835B1C A09F0014,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,13,0x80835B20,04835B20 2804F139,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,14,0x80835B24,04835B24 40820008,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,15,0x80835B28,04835B28 38C00000,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,16,0x80835B2C,04835B2C 4BF1C684,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,17,0x807521AC,047521AC 480E3954,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,18,0x80835B40,04835B40 4184002C,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,19,0x80835B44,04835B44 3D808083,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,20,0x80835B48,04835B48 800C5B80,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,21,0x80835B4C,04835B4C 7C00D800,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,22,0x80835B50,04835B50 41820028,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,23,0x80835B54,04835B54 800C5B84,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,24,0x80835B58,04835B58 7C00D800,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,25,0x80835B5C,04835B5C 4182001C,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,26,0x80835B60,04835B60 800C5B88,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,27,0x80835B64,04835B64 7C00D800,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,28,0x80835B68,04835B68 41820010,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,29,0x80835B6C,04835B6C 2C1F0064,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,30,0x80835B70,04835B70 40800008,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,31,0x80835B74,04835B74 4BF1B118,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,32,0x80835B78,04835B78 4BF1B124,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,33,0x80750C84,04750C84 480E4EBC,4 bytes (32-bit)
-Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,34,0x80835B84,04835B84 00000063,4 bytes (32-bit)
-Success Mode: Events,TV Thief,1,0x8074D330,0474D330 3B3924F0,4 bytes (32-bit)
-Success Mode: Events,TV Thief,2,0x8074D340,0474D340 3B80002A,4 bytes (32-bit)
-Success Mode: Events,TV Thief,3,0x8074D390,0474D390 2C1C002C,4 bytes (32-bit)
-Success Mode: Events,TV Thief,4,0x80D824F2,00D824F2 00000064,1 byte (8-bit)
-Success Mode: Events,TV Thief,5,0x80D824FE,00D824FE 00000064,1 byte (8-bit)
-Success Mode: Events,Fountain Ghost + Always Star,1,0x8074D330,0474D330 3B3923B8,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,2,0x8074D340,0474D340 3B800010,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,3,0x8074D390,0474D390 2C1C0015,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,4,0x80D823BA,00D823BA 00000064,1 byte (8-bit)
-Success Mode: Events,Fountain Ghost + Always Star,5,0x80D823C6,00D823C6 00000064,1 byte (8-bit)
-Success Mode: Events,Fountain Ghost + Always Star,6,0x80D823D2,00D823D2 00000064,1 byte (8-bit)
-Success Mode: Events,Fountain Ghost + Always Star,7,0x80D823DE,00D823DE 00000064,1 byte (8-bit)
-Success Mode: Events,Fountain Ghost + Always Star,8,0x80D823EA,00D823EA 00000064,1 byte (8-bit)
-Success Mode: Events,Fountain Ghost + Always Star,9,0x80835B40,04835B40 4184002C,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,10,0x80835B44,04835B44 3D808083,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,11,0x80835B48,04835B48 800C5B80,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,12,0x80835B4C,04835B4C 7C00D800,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,13,0x80835B50,04835B50 41820028,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,14,0x80835B54,04835B54 800C5B84,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,15,0x80835B58,04835B58 7C00D800,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,16,0x80835B5C,04835B5C 4182001C,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,17,0x80835B60,04835B60 800C5B88,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,18,0x80835B64,04835B64 7C00D800,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,19,0x80835B68,04835B68 41820010,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,20,0x80835B6C,04835B6C 2C1F0064,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,21,0x80835B70,04835B70 40800008,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,22,0x80835B74,04835B74 4BF1B118,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,23,0x80835B78,04835B78 4BF1B124,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,24,0x80750C84,04750C84 480E4EBC,4 bytes (32-bit)
-Success Mode: Events,Fountain Ghost + Always Star,25,0x80835B88,04835B88 0000006C,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,1,0x8074D330,0474D330 3B392388,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,2,0x8074D340,0474D340 3B80000C,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,3,0x8074D390,0474D390 2C1C0010,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,4,0x80D8238A,00D8238A 00000064,1 byte (8-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,5,0x80D82396,00D82396 00000064,1 byte (8-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,6,0x80D823A2,00D823A2 00000064,1 byte (8-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,7,0x80D823AE,00D823AE 00000064,1 byte (8-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,8,0x80835B40,04835B40 4184002C,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,9,0x80835B44,04835B44 3D808083,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,10,0x80835B48,04835B48 800C5B80,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,11,0x80835B4C,04835B4C 7C00D800,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,12,0x80835B50,04835B50 41820028,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,13,0x80835B54,04835B54 800C5B84,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,14,0x80835B58,04835B58 7C00D800,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,15,0x80835B5C,04835B5C 4182001C,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,16,0x80835B60,04835B60 800C5B88,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,17,0x80835B64,04835B64 7C00D800,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,18,0x80835B68,04835B68 41820010,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,19,0x80835B6C,04835B6C 2C1F0064,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,20,0x80835B70,04835B70 40800008,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,21,0x80835B74,04835B74 4BF1B118,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,22,0x80835B78,04835B78 4BF1B124,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,23,0x80750C84,04750C84 480E4EBC,4 bytes (32-bit)
-Success Mode: Events,Legendary Cave + Always Sparkplug,24,0x80835B80,04835B80 00000078,4 bytes (32-bit)
-Success Mode: Gameplay,Always Genius,1,0x8075AE1C,0475AE1C 60000000,4 bytes (32-bit)
-Success Mode: Gameplay,Gamble Always Wins,1,0x80835B90,04835B90 88040237,4 bytes (32-bit)
-Success Mode: Gameplay,Gamble Always Wins,2,0x80835B94,04835B94 2C000000,4 bytes (32-bit)
-Success Mode: Gameplay,Gamble Always Wins,3,0x80835B98,04835B98 41820008,4 bytes (32-bit)
-Success Mode: Gameplay,Gamble Always Wins,4,0x80835B9C,04835B9C 4BF4E664,4 bytes (32-bit)
-Success Mode: Gameplay,Gamble Always Wins,5,0x80835BA0,04835BA0 38600000,4 bytes (32-bit)
-Success Mode: Gameplay,Gamble Always Wins,6,0x80835BA4,04835BA4 4BF4E670,4 bytes (32-bit)
-Success Mode: Gameplay,Gamble Always Wins,7,0x807841FC,047841FC 480B1994,4 bytes (32-bit)
-Success Mode: Gameplay,Gamble Always Wins,8,0x8077B878,0477B878 48000064,4 bytes (32-bit)
-Success Mode: Gameplay,Successful Workout (5/5),1,0x8073EFFC,0473EFFC 3BC00005,4 bytes (32-bit)
-Success Mode: Gameplay,Successful Workout (5/5),2,0x8073F000,0473F000 480000E0,4 bytes (32-bit)
-Success Mode: Gameplay,Pitcher Batting in Success,1,0x81039918,01039918 0000001C,1 byte (8-bit)
-Success Mode: Gameplay,Pitcher Batting in Success,2,0x81039919,01039919 00000060,1 byte (8-bit)
-Success Mode: Player Stats,Abilities,5,0x81036B8D,01036B8D 0000000x,1 byte (8-bit),0-15,"Arm strength, 0-15"
-Success Mode: Player Stats,Abilities,2,0x81036B8A,01036B8A 0000000x,1 byte (8-bit),0-15,"Contact, 0-15"
-Success Mode: Player Stats,Abilities,9,0x81036BA9,01036BA9 000000xx,1 byte (8-bit),0-255,"Control (pitcher), 0-255"
-Success Mode: Player Stats,Abilities,7,0x81036B8F,01036B8F 0000000x,1 byte (8-bit),0-15,"Error resistance, 0-15"
-Success Mode: Player Stats,Abilities,6,0x81036B8E,01036B8E 0000000x,1 byte (8-bit),0-15,"Fielding, 0-15"
-Success Mode: Player Stats,Abilities,3,0x81036B8B,01036B8B 000000xx,1 byte (8-bit),0-255,"Power, 0-255"
-Success Mode: Player Stats,Abilities,4,0x81036B8C,01036B8C 0000000x,1 byte (8-bit),0-15,"Run speed, 0-15"
-Success Mode: Player Stats,Abilities,10,0x81036BAA,01036BAA 0000000x,1 byte (8-bit),0-255,"Stamina (pitcher), 0-255"
-Success Mode: Player Stats,Abilities,8,0x81036BA8,01036BA8 0000000x,1 byte (8-bit),,Top speed (pitcher)
-Success Mode: Player Stats,Abilities,1,0x81036B89,01036B89 0000000x,1 byte (8-bit),0-3,Trajectory. Replace x with the value you want. 0-3
-Success Mode: Player Stats,Good Sense,1,0x81036C51,01036C51 00000030,1 byte (8-bit)
-Success Mode: Player Stats,Hot Zones,1,0x81036BE5,01036BE5 0000000x,1 byte (8-bit),0-2,"Zone 1. Hot = 1, Cold = 2."
-Success Mode: Player Stats,Hot Zones,2,0x81036BE6,01036BE6 0000000x,1 byte (8-bit),0-2,Zone 2
-Success Mode: Player Stats,Hot Zones,3,0x81036BE7,01036BE7 0000000x,1 byte (8-bit),0-2,Zone 3
-Success Mode: Player Stats,Hot Zones,4,0x81036BE8,01036BE8 0000000x,1 byte (8-bit),0-2,Zone 4
-Success Mode: Player Stats,Hot Zones,5,0x81036BE9,01036BE9 0000000x,1 byte (8-bit),0-2,Zone 5
-Success Mode: Player Stats,Hot Zones,6,0x81036BEA,01036BEA 0000000x,1 byte (8-bit),0-2,Zone 6
-Success Mode: Player Stats,Hot Zones,7,0x81036BEB,01036BEB 0000000x,1 byte (8-bit),0-2,Zone 7
-Success Mode: Player Stats,Hot Zones,8,0x81036BEC,01036BEC 0000000x,1 byte (8-bit),0-2,Zone 8
-Success Mode: Player Stats,Hot Zones,9,0x81036BED,01036BED 0000000x,1 byte (8-bit),0-2,Zone 9
-Success Mode: Player Stats,Max Experience,1,0x81039536,03039536 00000xxx,2 bytes (16-bit),0-4095,Exp slot 1. Value range 000 to FFF.
-Success Mode: Player Stats,Max Experience,2,0x81039538,03039538 00000xxx,2 bytes (16-bit),0-4095,Exp slot 2
-Success Mode: Player Stats,Max Experience,3,0x8103953A,0303953A 00000xxx,2 bytes (16-bit),0-4095,Exp slot 3
-Success Mode: Player Stats,Max Experience,4,0x8103953C,0303953C 00000xxx,2 bytes (16-bit),0-4095,Exp slot 4
-Success Mode: Player Stats,Max Experience,5,0x8103953E,0303953E 00000xxx,2 bytes (16-bit),0-4095,Exp slot 5
-Success Mode: Player Stats,Practice Level,5,0x81036C75,01036C75 0000000x,1 byte (8-bit),0-8,"Arm strength, 0-8"
-Success Mode: Player Stats,Practice Level,2,0x81036C72,01036C72 0000000x,1 byte (8-bit),0-8,"Batting, 0-8"
-Success Mode: Player Stats,Practice Level,4,0x81036C74,01036C74 0000000x,1 byte (8-bit),0-8,"Fielding, 0-8"
-Success Mode: Player Stats,Practice Level,3,0x81036C73,01036C73 0000000x,1 byte (8-bit),0-8,"Running, 0-8"
-Success Mode: Player Stats,Practice Level,1,0x81036C71,01036C71 0000000x,1 byte (8-bit),0-8,"Weight, (0-8)"
-Success Mode: Player Stats,Original Pitch,6,0x81036BDB,01036BDB 000000xx,1 byte (8-bit),0-30,"Difference from top speed, 0-1e"
-Success Mode: Player Stats,Original Pitch,2,0x81036BD7,01036BD7 000000xx,1 byte (8-bit),0-30,"Horizontal movement, 0-1e"
-Success Mode: Player Stats,Original Pitch,1,0x81036BD6,01036BD6 000000xx,1 byte (8-bit),0-27,Pitch ID (see Value Lists: Pitch IDs).
-Success Mode: Player Stats,Original Pitch,5,0x81036BDA,01036BDA 0000000x,1 byte (8-bit),0-7,"Sharpness of break,0-7"
-Success Mode: Player Stats,Original Pitch,4,0x81036BD9,01036BD9 000000xx,1 byte (8-bit),0-127,Speed retained. 0-7f
-Success Mode: Player Stats,Original Pitch,3,0x81036BD8,01036BD8 000000xx,1 byte (8-bit),0-30,"Vertical movement, 0-1e"
-Success Mode: Status & Relationships,Carryover Bar,1,0x81039763,01039763 000000xx,1 byte (8-bit),0-30
-Success Mode: Status & Relationships,Emily Affection,1,0x8103981B,0103981B 000000xx,1 byte (8-bit),0-100,0-64
-Success Mode: Status & Relationships,Energy,1,0x81039764,01039764 000000xx,1 byte (8-bit),0-100,0-64
-Success Mode: Status & Relationships,Lucy Affection,1,0x81039819,01039819 000000xx,1 byte (8-bit),0-100,0-64
-Success Mode: Status & Relationships,Manager Evaluation,1,0x81039548,03039548 000000xx,2 bytes (16-bit),0-100,0-64
-Success Mode: Status & Relationships,Money,1,0x8103976A,0103976A 000000xx,1 byte (8-bit),0-255
-Success Mode: Status & Relationships,Money,2,0x8103976B,0103976B 000000xx,1 byte (8-bit),0-255
-Success Mode: Status & Relationships,Patty Affection,1,0x8103981A,0103981A 000000xx,1 byte (8-bit),0-100,0-64
-Success Mode: Status & Relationships,Scout Evaluation,1,0x8103954A,0303954A 000000xx,2 bytes (16-bit),0-100,0-64
-Success Mode: Status & Relationships,Vitality,1,0x81036C01,01036C01 000000xx,1 byte (8-bit),0-100,0-64
-Success Mode: Status & Relationships,Free Time Commands,1,0x81036C21,01036C21 000000xx,1 byte (8-bit),,Slot 1. Command ID per slot (see Value Lists: Free Time Commands).
-Success Mode: Status & Relationships,Free Time Commands,2,0x81036C22,01036C22 000000xx,1 byte (8-bit),,Slot 2
-Success Mode: Status & Relationships,Free Time Commands,3,0x81036C23,01036C23 000000xx,1 byte (8-bit),,Slot 3
-Success Mode: Status & Relationships,Free Time Commands,4,0x81036C24,01036C24 000000xx,1 byte (8-bit),,Slot 4
-Success Mode: Status & Relationships,Free Time Commands,5,0x81036C25,01036C25 000000xx,1 byte (8-bit),,Slot 5
-Success Mode: Status & Relationships,Free Time Commands,6,0x81036C26,01036C26 000000xx,1 byte (8-bit),,Slot 6
-Success Mode: Status & Relationships,Items,1,0x810395FB,010395FB 000000xx,1 byte (8-bit),,Slot 1. Item ID per slot (see Value Lists: Items).
-Success Mode: Status & Relationships,Items,10,0x81039604,01039604 000000xx,1 byte (8-bit),,Slot 10
-Success Mode: Status & Relationships,Items,11,0x81039605,01039605 000000xx,1 byte (8-bit),,Slot 11
-Success Mode: Status & Relationships,Items,12,0x81039606,01039606 000000xx,1 byte (8-bit),,Slot 12
-Success Mode: Status & Relationships,Items,2,0x810395FC,010395FC 000000xx,1 byte (8-bit),,Slot 2
-Success Mode: Status & Relationships,Items,3,0x810395FD,010395FD 000000xx,1 byte (8-bit),,Slot 3
-Success Mode: Status & Relationships,Items,4,0x810395FE,010395FE 000000xx,1 byte (8-bit),,Slot 4
-Success Mode: Status & Relationships,Items,5,0x810395FF,010395FF 000000xx,1 byte (8-bit),,Slot 5
-Success Mode: Status & Relationships,Items,6,0x81039600,01039600 000000xx,1 byte (8-bit),,Slot 6
-Success Mode: Status & Relationships,Items,7,0x81039601,01039601 000000xx,1 byte (8-bit),,Slot 7
-Success Mode: Status & Relationships,Items,8,0x81039602,01039602 000000xx,1 byte (8-bit),,Slot 8
-Success Mode: Status & Relationships,Items,9,0x81039603,01039603 000000xx,1 byte (8-bit),,Slot 9
+Game Settings,Ballpark Select,1,0x8106D47F,0106D47F 000000xx,1 byte (8-bit),0-27
+Game Settings,Day/Night,1,0x8106D472,0106D472 0000000x,1 byte (8-bit),0-1,"Day = 0, Night = 1."
+Game Settings,Weather,1,0x8106D5AD,0106D5AD 000000xx,1 byte (8-bit),,"Rain = 69, Fair = 61."
+Game Settings,Extra Inning Rule,1,0x811110D3,011110D3 0000000x,1 byte (8-bit),,"Off = 0, 12 innings = 1, 15 = 2, 20 = 3, Special = 4."
+Game Settings,Innings,1,0x81053301,01053301 0000000x,1 byte (8-bit),0-9,0-9
+Game Settings,Mercy Rule,1,0x81053327,01053327 000000xx,1 byte (8-bit),0-64,0-64
+In-Game,Home Score,1,0x810541DB,010541DB 0000000x,1 byte (8-bit),0-99
+In-Game,Opponent Score,1,0x81054A77,01054A77 0000000x,1 byte (8-bit),0-99
+In-Game,Special Bats (work in progress),1,0x8105AB1F,0105AB1F 0000000x,1 byte (8-bit),,Bat ID per slot (see Value Lists: Special Bats).
+In-Game,Special Bats (work in progress),2,0x8105AC03,0105AC03 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),3,0x8105ACE7,0105ACE7 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),4,0x8105ADCB,0105ADCB 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),5,0x8105AEAF,0105AEAF 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),6,0x8105AF93,0105AF93 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),7,0x8105B077,0105B077 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),8,0x8105B15B,0105B15B 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),9,0x8105B23F,0105B23F 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),10,0x8105B323,0105B323 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),11,0x8105B407,0105B407 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),12,0x8105B4EB,0105B4EB 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),13,0x8105CEE7,0105CEE7 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),14,0x8105CFCB,0105CFCB 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),15,0x8105D0AF,0105D0AF 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),16,0x8105D193,0105D193 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),17,0x8105D277,0105D277 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),18,0x8105D35B,0105D35B 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),19,0x8105D43F,0105D43F 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),20,0x8105D523,0105D523 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),21,0x8105D607,0105D607 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),22,0x8105D6EB,0105D6EB 0000000x,1 byte (8-bit)
+In-Game,Special Bats (work in progress),23,0x8105D7CF,0105D7CF 0000000x,1 byte (8-bit)
+In-Game,Best Try for Hitters,1,0x810539CB,010539CB 00000001,1 byte (8-bit)
+In-Game,Best Try for Hitters,2,0x810539CC,010539CC 00000000,1 byte (8-bit)
+In-Game,Custom Arm Strength (only at 15),1,0x80D11B54,04D11B54 437A0000,4 bytes (32-bit)
+In-Game,Custom Arm Strength (only at 15),2,0x80D11B94,04D11B94 437A0000,4 bytes (32-bit)
+In-Game,Custom Arm Strength (only at 15),3,0x80D11BD4,04D11BD4 437A0000,4 bytes (32-bit)
+In-Game,Custom Run Speed (only at 15),1,0x80E6B0A4,04E6B0A4 3E75C28F,4 bytes (32-bit)
+In-Game,Stretch Only,1,0x806F0A4C,046F0A4C 38800000,4 bytes (32-bit)
+In-Game,Stretch Only,2,0x806F1964,046F1964 38800000,4 bytes (32-bit)
+In-Game,Stretch Only,3,0x806F2B78,046F2B78 38800000,4 bytes (32-bit)
 In-Game,Pitch Speed,1,0x805ED20C,045ED20C 2C00FF80,4 bytes (32-bit)
 In-Game,Pitch Speed,2,0x805ED214,045ED214 3880FF80,4 bytes (32-bit)
 In-Game,Pitch Speed,3,0x805ED21C,045ED21C 2C00007F,4 bytes (32-bit)
@@ -269,11 +89,360 @@ In-Game,Pitch Speed,47,0x80641EF8,04641EF8 280000FF,4 bytes (32-bit)
 In-Game,Pitch Speed,48,0x80641F00,04641F00 386000FF,4 bytes (32-bit)
 In-Game,Pitch Speed,49,0x80617094,04617094 281F00FF,4 bytes (32-bit)
 In-Game,Pitch Speed,50,0x80617098,04617098 380000FF,4 bytes (32-bit)
-Success Mode: Events,Always Good Morale from Movies/Gd Pace from CD,1,0x807521A8,047521A8 38600000,4 bytes (32-bit)
-Success Mode: Gameplay,Always get Gamblers Ring from Surprise Bag,1,0x80762E64,04762E64 3860002C,4 bytes (32-bit)
-Success Mode: Events,Steak Lady Part Time Job Random Event,1,0x8074D330,0474D330 3B392550,4 bytes (32-bit)
-Success Mode: Events,Steak Lady Part Time Job Random Event,2,0x8074D340,0474D340 3B800032,4 bytes (32-bit)
-Success Mode: Events,Steak Lady Part Time Job Random Event,3,0x8074D390,0474D390 2C1C0033,4 bytes (32-bit)
-Success Mode: Events,Steak Lady Part Time Job Random Event,4,0x80D82552,00D82552 00000064,1 byte (8-bit)
-
-
+Success Mode: Events,Dr. Goodjob,1,0x8074D330,0474D330 3B392508,4 bytes (32-bit),,"Event window: Year 1, Month 3, Week 1 to Year 2, Month 10, Week 4."
+Success Mode: Events,Dr. Goodjob,2,0x8074D340,0474D340 3B80002C,4 bytes (32-bit)
+Success Mode: Events,Dr. Goodjob,3,0x8074D390,0474D390 2C1C002E,4 bytes (32-bit)
+Success Mode: Events,Dr. Goodjob,4,0x80D8250A,00D8250A 00000064,1 byte (8-bit)
+Success Mode: Events,Dr. Goodjob,5,0x80D82516,00D82516 00000064,1 byte (8-bit)
+Success Mode: Events,Dr. Goodjob,6,0x80D82D10,04D82D10 40002C08,4 bytes (32-bit)
+Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,1,0x8074D330,0474D330 3B392520,4 bytes (32-bit)
+Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,2,0x8074D340,0474D340 3B80002E,4 bytes (32-bit)
+Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,3,0x8074D390,0474D390 2C1C002F,4 bytes (32-bit)
+Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,4,0x80D82522,00D82522 00000064,1 byte (8-bit)
+Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,5,0x8031A078,0031A078 000000FE,1 byte (8-bit)
+Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,6,0x8031A079,0031A079 0000006E,1 byte (8-bit)
+Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,7,0x8031A07A,0031A07A 000000FC,1 byte (8-bit)
+Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,8,0x8031A07B,0031A07B 000000EE,1 byte (8-bit)
+Success Mode: Events,Jaw Part-Time Job + Dog (Right) + Surprise Bag,9,0x81039820,01039820 00000002,1 byte (8-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,1,0x8074D330,0474D330 3B39261C,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,2,0x8074D340,0474D340 3B800043,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,3,0x8074D390,0474D390 2C1C0044,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,4,0x80D8261E,00D8261E 00000064,1 byte (8-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,5,0x80835B00,04835B00 7C661B78,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,6,0x80835B04,04835B04 A09F0002,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,7,0x80835B08,04835B08 28048300,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,8,0x80835B0C,04835B0C 40820020,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,9,0x80835B10,04835B10 A09F0010,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,10,0x80835B14,04835B14 28040032,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,11,0x80835B18,04835B18 40820014,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,12,0x80835B1C,04835B1C A09F0014,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,13,0x80835B20,04835B20 2804F139,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,14,0x80835B24,04835B24 40820008,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,15,0x80835B28,04835B28 38C00000,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,16,0x80835B2C,04835B2C 4BF1C684,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,17,0x807521AC,047521AC 480E3954,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,18,0x80835B40,04835B40 4184002C,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,19,0x80835B44,04835B44 3D808083,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,20,0x80835B48,04835B48 800C5B80,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,21,0x80835B4C,04835B4C 7C00D800,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,22,0x80835B50,04835B50 41820028,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,23,0x80835B54,04835B54 800C5B84,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,24,0x80835B58,04835B58 7C00D800,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,25,0x80835B5C,04835B5C 4182001C,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,26,0x80835B60,04835B60 800C5B88,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,27,0x80835B64,04835B64 7C00D800,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,28,0x80835B68,04835B68 41820010,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,29,0x80835B6C,04835B6C 2C1F0064,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,30,0x80835B70,04835B70 40800008,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,31,0x80835B74,04835B74 4BF1B118,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,32,0x80835B78,04835B78 4BF1B124,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,33,0x80750C84,04750C84 480E4EBC,4 bytes (32-bit)
+Success Mode: Events,Mysterious Stone + Always Lucky + Focus Stone 2,34,0x80835B84,04835B84 00000063,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,1,0x8074D330,0474D330 3B3923B8,4 bytes (32-bit),,"Event window: Year 1, Month 8, Week 1 to Year 2, Month 7, Week 4."
+Success Mode: Events,Fountain Ghost + Always Star,2,0x8074D340,0474D340 3B800010,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,3,0x8074D390,0474D390 2C1C0015,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,4,0x80D823BA,00D823BA 00000064,1 byte (8-bit)
+Success Mode: Events,Fountain Ghost + Always Star,5,0x80D823C6,00D823C6 00000064,1 byte (8-bit)
+Success Mode: Events,Fountain Ghost + Always Star,6,0x80D823D2,00D823D2 00000064,1 byte (8-bit)
+Success Mode: Events,Fountain Ghost + Always Star,7,0x80D823DE,00D823DE 00000064,1 byte (8-bit)
+Success Mode: Events,Fountain Ghost + Always Star,8,0x80D823EA,00D823EA 00000064,1 byte (8-bit)
+Success Mode: Events,Fountain Ghost + Always Star,9,0x80835B40,04835B40 4184002C,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,10,0x80835B44,04835B44 3D808083,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,11,0x80835B48,04835B48 800C5B80,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,12,0x80835B4C,04835B4C 7C00D800,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,13,0x80835B50,04835B50 41820028,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,14,0x80835B54,04835B54 800C5B84,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,15,0x80835B58,04835B58 7C00D800,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,16,0x80835B5C,04835B5C 4182001C,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,17,0x80835B60,04835B60 800C5B88,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,18,0x80835B64,04835B64 7C00D800,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,19,0x80835B68,04835B68 41820010,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,20,0x80835B6C,04835B6C 2C1F0064,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,21,0x80835B70,04835B70 40800008,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,22,0x80835B74,04835B74 4BF1B118,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,23,0x80835B78,04835B78 4BF1B124,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,24,0x80750C84,04750C84 480E4EBC,4 bytes (32-bit)
+Success Mode: Events,Fountain Ghost + Always Star,25,0x80835B88,04835B88 0000006C,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,1,0x8074D330,0474D330 3B392388,4 bytes (32-bit),,"Event window: Year 1, Month 7, Week 1 to Year 2, Month 6, Week 4."
+Success Mode: Events,Legendary Cave + Always Sparkplug,2,0x8074D340,0474D340 3B80000C,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,3,0x8074D390,0474D390 2C1C0010,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,4,0x80D8238A,00D8238A 00000064,1 byte (8-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,5,0x80D82396,00D82396 00000064,1 byte (8-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,6,0x80D823A2,00D823A2 00000064,1 byte (8-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,7,0x80D823AE,00D823AE 00000064,1 byte (8-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,8,0x80835B40,04835B40 4184002C,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,9,0x80835B44,04835B44 3D808083,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,10,0x80835B48,04835B48 800C5B80,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,11,0x80835B4C,04835B4C 7C00D800,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,12,0x80835B50,04835B50 41820028,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,13,0x80835B54,04835B54 800C5B84,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,14,0x80835B58,04835B58 7C00D800,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,15,0x80835B5C,04835B5C 4182001C,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,16,0x80835B60,04835B60 800C5B88,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,17,0x80835B64,04835B64 7C00D800,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,18,0x80835B68,04835B68 41820010,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,19,0x80835B6C,04835B6C 2C1F0064,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,20,0x80835B70,04835B70 40800008,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,21,0x80835B74,04835B74 4BF1B118,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,22,0x80835B78,04835B78 4BF1B124,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,23,0x80750C84,04750C84 480E4EBC,4 bytes (32-bit)
+Success Mode: Events,Legendary Cave + Always Sparkplug,24,0x80835B80,04835B80 00000078,4 bytes (32-bit)
+Success Mode: Events,Always Good Morale from Movies / Good Pace from CD,1,0x807521A8,047521A8 38600000,4 bytes (32-bit)
+Success Mode: Events,Steak Lady Part-Time Job Random Event,1,0x8074D330,0474D330 3B392550,4 bytes (32-bit)
+Success Mode: Events,Steak Lady Part-Time Job Random Event,2,0x8074D340,0474D340 3B800032,4 bytes (32-bit)
+Success Mode: Events,Steak Lady Part-Time Job Random Event,3,0x8074D390,0474D390 2C1C0033,4 bytes (32-bit)
+Success Mode: Events,Steak Lady Part-Time Job Random Event,4,0x80D82552,00D82552 00000064,1 byte (8-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,1,0x807522D8,047522D8 480E38D8,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,2,0x80835BB0,04835BB0 A01F0006,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,3,0x80835BB4,04835BB4 28008402,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,4,0x80835BB8,04835BB8 7C651B78,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,5,0x80835BBC,04835BBC 40820008,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,6,0x80835BC0,04835BC0 38A00064,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,7,0x80835BC4,04835BC4 4BF1C718,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,8,0x80752268,04752268 480E39D8,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,9,0x80835C40,04835C40 7C651B78,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,10,0x80835C44,04835C44 A01F0004,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,11,0x80835C48,04835C48 2800000B,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,12,0x80835C4C,04835C4C 40820020,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,13,0x80835C50,04835C50 A01F0008,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,14,0x80835C54,04835C54 28000005,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,15,0x80835C58,04835C58 40820014,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,16,0x80835C5C,04835C5C A01F000A,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,17,0x80835C60,04835C60 2800F02B,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,18,0x80835C64,04835C64 40820008,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,19,0x80835C68,04835C68 38A00064,4 bytes (32-bit)
+Success Mode: Events,Sittch Lake: Always Blue Ability + Good Sense,20,0x80835C6C,04835C6C 4BF1C600,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,1,0x807522DC,047522DC 480E38F4,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,2,0x80835BD0,04835BD0 90A10008,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,3,0x80835BD4,04835BD4 2C050000,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,4,0x80835BD8,04835BD8 40810054,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,5,0x80835BDC,04835BDC 281D005B,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,6,0x80835BE0,04835BE0 4182004C,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,7,0x80835BE4,04835BE4 281D004C,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,8,0x80835BE8,04835BE8 41820044,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,9,0x80835BEC,04835BEC 38600EDF,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,10,0x80835BF0,04835BF0 3C804000,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,11,0x80835BF4,04835BF4 60840174,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,12,0x80835BF8,04835BF8 4B7D6005,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,13,0x80835BFC,04835BFC 7D83F850,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,14,0x80835C00,04835C00 398C0174,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,15,0x80835C04,04835C04 280C51AE,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,16,0x80835C08,04835C08 4180000C,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,17,0x80835C0C,04835C0C 280C8B50,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,18,0x80835C10,04835C10 41800014,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,19,0x80835C14,04835C14 280C92B0,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,20,0x80835C18,04835C18 41800014,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,21,0x80835C1C,04835C1C 280C97D8,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,22,0x80835C20,04835C20 4080000C,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,23,0x80835C24,04835C24 38000064,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,24,0x80835C28,04835C28 90010008,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,25,0x80835C2C,04835C2C 80A10008,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,26,0x80835C30,04835C30 807E003C,4 bytes (32-bit)
+Success Mode: Events,Frank: Always Blue Ability,27,0x80835C34,04835C34 4BF1C6AC,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,1,0x807521C4,047521C4 480E3BBC,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,2,0x80835D80,04835D80 7FC3F378,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,3,0x80835D84,04835D84 38800000,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,4,0x80835D88,04835D88 4BF1E0C5,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,5,0x80835D8C,04835D8C A01F0002,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,6,0x80835D90,04835D90 2800007F,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,7,0x80835D94,04835D94 4082003C,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,8,0x80835D98,04835D98 A99E0138,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,9,0x80835D9C,04835D9C 39600019,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,10,0x80835DA0,04835DA0 7C0C5B96,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,11,0x80835DA4,04835DA4 7C0059D6,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,12,0x80835DA8,04835DA8 7D806050,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,13,0x80835DAC,04835DAC 3D600120,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,14,0x80835DB0,04835DB0 616B8604,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,15,0x80835DB4,04835DB4 7D6B6430,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,16,0x80835DB8,04835DB8 716B0001,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,17,0x80835DBC,04835DBC 38000001,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,18,0x80835DC0,04835DC0 41820008,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,19,0x80835DC4,04835DC4 38000000,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,20,0x80835DC8,04835DC8 3D608103,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,21,0x80835DCC,04835DCC B00B44AE,4 bytes (32-bit)
+Success Mode: Events,Sittch Water Spider: 76% Blue Stars,22,0x80835DD0,04835DD0 4BF1C400,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,1,0x8074D330,0474D330 3B3922F8,4 bytes (32-bit),,"Event window: Year 1, Month 4, Week 1 to Year 1, Month 11, Week 3 (the first part only until Year 1, Month 8, Week 3, and the second until Year 1, Month 9, Week 3)."
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,2,0x8074D340,0474D340 3B800000,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,3,0x8074D390,0474D390 2C1C0005,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,4,0x80D822FA,00D822FA 00000064,1 byte (8-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,5,0x80D82306,00D82306 00000064,1 byte (8-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,6,0x80D82312,00D82312 00000064,1 byte (8-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,7,0x80D8231E,00D8231E 00000064,1 byte (8-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,8,0x80D8232A,00D8232A 00000064,1 byte (8-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,9,0x807522E4,047522E4 480E3AFC,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,10,0x80835DE0,04835DE0 2C050000,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,11,0x80835DE4,04835DE4 40810044,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,12,0x80835DE8,04835DE8 90A10008,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,13,0x80835DEC,04835DEC 38600EDF,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,14,0x80835DF0,04835DF0 3C804000,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,15,0x80835DF4,04835DF4 60840174,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,16,0x80835DF8,04835DF8 4B7D5E05,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,17,0x80835DFC,04835DFC 7D83F850,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,18,0x80835E00,04835E00 398C0174,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,19,0x80835E04,04835E04 3D8CFFF7,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,20,0x80835E08,04835E08 80A10008,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,21,0x80835E0C,04835E0C 280CDD46,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,22,0x80835E10,04835E10 41800010,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,23,0x80835E14,04835E14 280CFCEC,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,24,0x80835E18,04835E18 40800008,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,25,0x80835E1C,04835E1C 38A00064,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,26,0x80835E20,04835E20 807E003C,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,27,0x80835E24,04835E24 7FA4EB78,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,28,0x80835E28,04835E28 4BF1AE1D,4 bytes (32-bit)
+Success Mode: Events,Tom's Pitching Machine: Forced Event + Always Blue Ability,29,0x80835E2C,04835E2C 4BF1C4BC,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",1,0x8074D330,0474D330 3B3924F0,4 bytes (32-bit),,"Event window: Year 1, Month 4, Week 1 to Year 2, Month 7, Week 4. Forces the TV Thief event at the restaurant, you always catch the thief, any direction from Sittch works, and the blue ability and +1 Clutch are always given."
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",2,0x8074D340,0474D340 3B80002A,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",3,0x8074D390,0474D390 2C1C002C,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",4,0x80D824F2,00D824F2 00000064,1 byte (8-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",5,0x80D824FE,00D824FE 00000064,1 byte (8-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",6,0x807521B0,047521B0 480E3B20,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",7,0x80835CD0,04835CD0 A01F0002,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",8,0x80835CD4,04835CD4 28008400,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",9,0x80835CD8,04835CD8 40820014,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",10,0x80835CDC,04835CDC A01F000A,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",11,0x80835CE0,04835CE0 28008401,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",12,0x80835CE4,04835CE4 40820008,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",13,0x80835CE8,04835CE8 38C00000,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",14,0x80835CEC,04835CEC 7FC3F378,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",15,0x80835CF0,04835CF0 4BF1C4C4,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",16,0x807527AC,047527AC 480E3504,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",17,0x80835CB0,04835CB0 A09F0002,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",18,0x80835CB4,04835CB4 2804006E,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",19,0x80835CB8,04835CB8 40820008,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",20,0x80835CBC,04835CBC 3880006D,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",21,0x80835CC0,04835CC0 28040077,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",22,0x80835CC4,04835CC4 40820008,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",23,0x80835CC8,04835CC8 38800076,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",24,0x80835CCC,04835CCC 4BF1CAE4,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",25,0x807521D0,047521D0 480E3AB0,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",26,0x80835C80,04835C80 A01F0002,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",27,0x80835C84,04835C84 2800001F,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",28,0x80835C88,04835C88 4182000C,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",29,0x80835C8C,04835C8C 28000020,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",30,0x80835C90,04835C90 40820010,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",31,0x80835C94,04835C94 38000001,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",32,0x80835C98,04835C98 3D808103,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",33,0x80835C9C,04835C9C B00C44AE,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",34,0x80835CA0,04835CA0 4BF1CFF4,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",35,0x807522E0,047522E0 480E3A30,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",36,0x80835D10,04835D10 7FA4EB78,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",37,0x80835D14,04835D14 A01F0006,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",38,0x80835D18,04835D18 2800FFFD,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",39,0x80835D1C,04835D1C 40820060,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",40,0x80835D20,04835D20 A01F0008,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",41,0x80835D24,04835D24 28000032,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",42,0x80835D28,04835D28 41820030,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",43,0x80835D2C,04835D2C 2800003C,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",44,0x80835D30,04835D30 408201D8,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",45,0x80835D34,04835D34 281D0030,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",46,0x80835D38,04835D38 41820040,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",47,0x80835D3C,04835D3C 281D004D,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",48,0x80835D40,04835D40 41820038,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",49,0x80835D44,04835D44 281D002F,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",50,0x80835D48,04835D48 41820030,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",51,0x80835D4C,04835D4C 281D003D,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",52,0x80835D50,04835D50 41820028,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",53,0x80835D54,04835D54 48000028,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",54,0x80835D58,04835D58 281D002C,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",55,0x80835D5C,04835D5C 4182001C,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",56,0x80835D60,04835D60 281D0027,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",57,0x80835D64,04835D64 41820014,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",58,0x80835D68,04835D68 281D0066,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",59,0x80835D6C,04835D6C 4182000C,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",60,0x80835D70,04835D70 281D0050,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",61,0x80835D74,04835D74 40820008,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",62,0x80835D78,04835D78 38A00064,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",63,0x80835D7C,04835D7C 4BF1C568,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",64,0x80835F08,04835F08 281D0021,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",65,0x80835F0C,04835F0C 4082FE70,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",66,0x80835F10,04835F10 A01F000E,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",67,0x80835F14,04835F14 28000028,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",68,0x80835F18,04835F18 4182FE60,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",69,0x80835F1C,04835F1C A01FFFFA,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",70,0x80835F20,04835F20 2800005E,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",71,0x80835F24,04835F24 4182FE54,4 bytes (32-bit)
+Success Mode: Events,"TV Thief: Restaurant, Catch, Blue Ability, Clutch",72,0x80835F28,04835F28 4BFFFE54,4 bytes (32-bit)
+Success Mode: Gameplay,Always Genius,1,0x8075AE1C,0475AE1C 60000000,4 bytes (32-bit)
+Success Mode: Gameplay,Gamble Always Wins,1,0x80835B90,04835B90 88040237,4 bytes (32-bit)
+Success Mode: Gameplay,Gamble Always Wins,2,0x80835B94,04835B94 2C000000,4 bytes (32-bit)
+Success Mode: Gameplay,Gamble Always Wins,3,0x80835B98,04835B98 41820008,4 bytes (32-bit)
+Success Mode: Gameplay,Gamble Always Wins,4,0x80835B9C,04835B9C 4BF4E664,4 bytes (32-bit)
+Success Mode: Gameplay,Gamble Always Wins,5,0x80835BA0,04835BA0 38600000,4 bytes (32-bit)
+Success Mode: Gameplay,Gamble Always Wins,6,0x80835BA4,04835BA4 4BF4E670,4 bytes (32-bit)
+Success Mode: Gameplay,Gamble Always Wins,7,0x807841FC,047841FC 480B1994,4 bytes (32-bit)
+Success Mode: Gameplay,Gamble Always Wins,8,0x8077B878,0477B878 48000064,4 bytes (32-bit)
+Success Mode: Gameplay,Successful Workout (5/5),1,0x8073EFFC,0473EFFC 3BC00005,4 bytes (32-bit)
+Success Mode: Gameplay,Successful Workout (5/5),2,0x8073F000,0473F000 480000E0,4 bytes (32-bit)
+Success Mode: Gameplay,Pitcher Batting in Success,1,0x81039918,01039918 0000001C,1 byte (8-bit)
+Success Mode: Gameplay,Pitcher Batting in Success,2,0x81039919,01039919 00000060,1 byte (8-bit)
+Success Mode: Gameplay,Gambler's Ring from Surprise Bag,1,0x80762E64,04762E64 3860002C,4 bytes (32-bit)
+Success Mode: Gameplay,Secrets of Hitting from Surprise Bag,1,0x80762E64,04762E64 38600009,4 bytes (32-bit)
+Success Mode: Gameplay,Secrets of Defense from Surprise Bag,1,0x80762E64,04762E64 3860000A,4 bytes (32-bit)
+Success Mode: Gameplay,Legendary Players of Baseball from Surprise Bag,1,0x80762E64,04762E64 38600004,4 bytes (32-bit)
+Success Mode: Gameplay,Glove Wax from Surprise Bag,1,0x80762E64,04762E64 38600016,4 bytes (32-bit)
+Success Mode: Gameplay,Bat Wax from Surprise Bag,1,0x80762E64,04762E64 38600015,4 bytes (32-bit)
+Success Mode: Gameplay,Spikes Wax from Surprise Bag,1,0x80762E64,04762E64 38600017,4 bytes (32-bit)
+Success Mode: Player Stats,Abilities,1,0x81036B89,01036B89 0000000x,1 byte (8-bit),0-3,"Trajectory, 0-3. Replace x with the value you want."
+Success Mode: Player Stats,Abilities,2,0x81036B8A,01036B8A 0000000x,1 byte (8-bit),0-15,"Contact, 0-15"
+Success Mode: Player Stats,Abilities,3,0x81036B8B,01036B8B 000000xx,1 byte (8-bit),0-255,"Power, 0-255"
+Success Mode: Player Stats,Abilities,4,0x81036B8C,01036B8C 0000000x,1 byte (8-bit),0-15,"Run speed, 0-15"
+Success Mode: Player Stats,Abilities,5,0x81036B8D,01036B8D 0000000x,1 byte (8-bit),0-15,"Arm strength, 0-15"
+Success Mode: Player Stats,Abilities,6,0x81036B8E,01036B8E 0000000x,1 byte (8-bit),0-15,"Fielding, 0-15"
+Success Mode: Player Stats,Abilities,7,0x81036B8F,01036B8F 0000000x,1 byte (8-bit),0-15,"Error resistance, 0-15"
+Success Mode: Player Stats,Abilities,8,0x81036BA8,01036BA8 0000000x,1 byte (8-bit),,Top speed (pitcher)
+Success Mode: Player Stats,Abilities,9,0x81036BA9,01036BA9 000000xx,1 byte (8-bit),0-255,"Control (pitcher), 0-255"
+Success Mode: Player Stats,Abilities,10,0x81036BAA,01036BAA 0000000x,1 byte (8-bit),0-255,"Stamina (pitcher), 0-255"
+Success Mode: Player Stats,Good Sense,1,0x81036C51,01036C51 00000030,1 byte (8-bit)
+Success Mode: Player Stats,Hot Zones,1,0x81036BE5,01036BE5 0000000x,1 byte (8-bit),0-2,"Zone 1. Hot = 1, Cold = 2."
+Success Mode: Player Stats,Hot Zones,2,0x81036BE6,01036BE6 0000000x,1 byte (8-bit),0-2,Zone 2
+Success Mode: Player Stats,Hot Zones,3,0x81036BE7,01036BE7 0000000x,1 byte (8-bit),0-2,Zone 3
+Success Mode: Player Stats,Hot Zones,4,0x81036BE8,01036BE8 0000000x,1 byte (8-bit),0-2,Zone 4
+Success Mode: Player Stats,Hot Zones,5,0x81036BE9,01036BE9 0000000x,1 byte (8-bit),0-2,Zone 5
+Success Mode: Player Stats,Hot Zones,6,0x81036BEA,01036BEA 0000000x,1 byte (8-bit),0-2,Zone 6
+Success Mode: Player Stats,Hot Zones,7,0x81036BEB,01036BEB 0000000x,1 byte (8-bit),0-2,Zone 7
+Success Mode: Player Stats,Hot Zones,8,0x81036BEC,01036BEC 0000000x,1 byte (8-bit),0-2,Zone 8
+Success Mode: Player Stats,Hot Zones,9,0x81036BED,01036BED 0000000x,1 byte (8-bit),0-2,Zone 9
+Success Mode: Player Stats,Max Experience,1,0x81039536,03039536 00000xxx,2 bytes (16-bit),0-4095,Exp slot 1. Value range 000 to FFF.
+Success Mode: Player Stats,Max Experience,2,0x81039538,03039538 00000xxx,2 bytes (16-bit),0-4095,Exp slot 2
+Success Mode: Player Stats,Max Experience,3,0x8103953A,0303953A 00000xxx,2 bytes (16-bit),0-4095,Exp slot 3
+Success Mode: Player Stats,Max Experience,4,0x8103953C,0303953C 00000xxx,2 bytes (16-bit),0-4095,Exp slot 4
+Success Mode: Player Stats,Max Experience,5,0x8103953E,0303953E 00000xxx,2 bytes (16-bit),0-4095,Exp slot 5
+Success Mode: Player Stats,Practice Level,1,0x81036C71,01036C71 0000000x,1 byte (8-bit),0-8,"Weight, 0-8"
+Success Mode: Player Stats,Practice Level,2,0x81036C72,01036C72 0000000x,1 byte (8-bit),0-8,"Batting, 0-8"
+Success Mode: Player Stats,Practice Level,3,0x81036C73,01036C73 0000000x,1 byte (8-bit),0-8,"Running, 0-8"
+Success Mode: Player Stats,Practice Level,4,0x81036C74,01036C74 0000000x,1 byte (8-bit),0-8,"Fielding, 0-8"
+Success Mode: Player Stats,Practice Level,5,0x81036C75,01036C75 0000000x,1 byte (8-bit),0-8,"Arm strength, 0-8"
+Success Mode: Player Stats,Original Pitch,1,0x81036BD6,01036BD6 000000xx,1 byte (8-bit),0-27,Pitch ID (see Value Lists: Pitch IDs).
+Success Mode: Player Stats,Original Pitch,2,0x81036BD7,01036BD7 000000xx,1 byte (8-bit),0-30,"Horizontal movement, 0-1e"
+Success Mode: Player Stats,Original Pitch,3,0x81036BD8,01036BD8 000000xx,1 byte (8-bit),0-30,"Vertical movement, 0-1e"
+Success Mode: Player Stats,Original Pitch,4,0x81036BD9,01036BD9 000000xx,1 byte (8-bit),0-127,"Speed retained, 0-7f"
+Success Mode: Player Stats,Original Pitch,5,0x81036BDA,01036BDA 0000000x,1 byte (8-bit),0-7,"Sharpness of break, 0-7"
+Success Mode: Player Stats,Original Pitch,6,0x81036BDB,01036BDB 000000xx,1 byte (8-bit),0-30,"Difference from top speed, 0-1e"
+Success Mode: Status & Relationships,Carryover Bar,1,0x81039763,01039763 000000xx,1 byte (8-bit),0-30
+Success Mode: Status & Relationships,Emily Affection,1,0x8103981B,0103981B 000000xx,1 byte (8-bit),0-100,0-64
+Success Mode: Status & Relationships,Energy,1,0x81039764,01039764 000000xx,1 byte (8-bit),0-100,0-64
+Success Mode: Status & Relationships,Lucy Affection,1,0x81039819,01039819 000000xx,1 byte (8-bit),0-100,0-64
+Success Mode: Status & Relationships,Manager Evaluation,1,0x81039548,03039548 000000xx,2 bytes (16-bit),0-100,0-64
+Success Mode: Status & Relationships,Money,1,0x8103976A,0103976A 000000xx,1 byte (8-bit),0-255
+Success Mode: Status & Relationships,Money,2,0x8103976B,0103976B 000000xx,1 byte (8-bit),0-255
+Success Mode: Status & Relationships,Patty Affection,1,0x8103981A,0103981A 000000xx,1 byte (8-bit),0-100,0-64
+Success Mode: Status & Relationships,Scout Evaluation,1,0x8103954A,0303954A 000000xx,2 bytes (16-bit),0-100,0-64
+Success Mode: Status & Relationships,Vitality,1,0x81036C01,01036C01 000000xx,1 byte (8-bit),0-100,0-64
+Success Mode: Status & Relationships,Free Time Commands,1,0x81036C21,01036C21 000000xx,1 byte (8-bit),,Slot 1. Command ID per slot (see Value Lists: Free Time Commands).
+Success Mode: Status & Relationships,Free Time Commands,2,0x81036C22,01036C22 000000xx,1 byte (8-bit),,Slot 2
+Success Mode: Status & Relationships,Free Time Commands,3,0x81036C23,01036C23 000000xx,1 byte (8-bit),,Slot 3
+Success Mode: Status & Relationships,Free Time Commands,4,0x81036C24,01036C24 000000xx,1 byte (8-bit),,Slot 4
+Success Mode: Status & Relationships,Free Time Commands,5,0x81036C25,01036C25 000000xx,1 byte (8-bit),,Slot 5
+Success Mode: Status & Relationships,Free Time Commands,6,0x81036C26,01036C26 000000xx,1 byte (8-bit),,Slot 6
+Success Mode: Status & Relationships,Items,1,0x810395FB,010395FB 000000xx,1 byte (8-bit),,Slot 1. Item ID per slot (see Value Lists: Items).
+Success Mode: Status & Relationships,Items,2,0x810395FC,010395FC 000000xx,1 byte (8-bit),,Slot 2
+Success Mode: Status & Relationships,Items,3,0x810395FD,010395FD 000000xx,1 byte (8-bit),,Slot 3
+Success Mode: Status & Relationships,Items,4,0x810395FE,010395FE 000000xx,1 byte (8-bit),,Slot 4
+Success Mode: Status & Relationships,Items,5,0x810395FF,010395FF 000000xx,1 byte (8-bit),,Slot 5
+Success Mode: Status & Relationships,Items,6,0x81039600,01039600 000000xx,1 byte (8-bit),,Slot 6
+Success Mode: Status & Relationships,Items,7,0x81039601,01039601 000000xx,1 byte (8-bit),,Slot 7
+Success Mode: Status & Relationships,Items,8,0x81039602,01039602 000000xx,1 byte (8-bit),,Slot 8
+Success Mode: Status & Relationships,Items,9,0x81039603,01039603 000000xx,1 byte (8-bit),,Slot 9
+Success Mode: Status & Relationships,Items,10,0x81039604,01039604 000000xx,1 byte (8-bit),,Slot 10
+Success Mode: Status & Relationships,Items,11,0x81039605,01039605 000000xx,1 byte (8-bit),,Slot 11
+Success Mode: Status & Relationships,Items,12,0x81039606,01039606 000000xx,1 byte (8-bit),,Slot 12

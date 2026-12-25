@@ -103,5 +103,19 @@
   "fn_1_159A80": {"area": "roster", "es": "Elige de dónde salen los Miis de cada equipo: consola, mandos o al azar.", "en": "Picks where each team's Miis come from: console, Wii Remotes or at random."},
   "fn_1_159F58": {"area": "roster", "es": "Separa los Miis favoritos de la consola y baraja las dos listas.", "en": "Separates the console's favourite Miis and shuffles both lists."},
   "fn_1_15AD70": {"area": "roster", "es": "Dirige paso a paso el armado de los dos equipos de 12 Miis.", "en": "Runs, step by step, the building of the two teams of 12 Miis."},
-  "fn_1_15E9EC": {"area": "roster", "es": "Llena el primer equipo con los Miis guardados en el mando del jugador 1.", "en": "Fills the first team with the Miis kept in player 1's Wii Remote."}
+  "fn_1_15E9EC": {"area": "roster", "es": "Llena el primer equipo con los Miis guardados en el mando del jugador 1.", "en": "Fills the first team with the Miis kept in player 1's Wii Remote."},
+  "fn_1_156C98": {"area": "match", "es": "Pinta el uniforme en una textura: camiseta, número y parche, uno encima del otro.", "en": "Paints the uniform on a texture: shirt, number and patch, one over the other."},
+  "fn_1_157388": {"area": "match", "es": "Pinta la gorra o el casco con sus colores y su parche.", "en": "Paints the cap or helmet with its colours and its patch."},
+  "fn_1_17BAB4": {"area": "match", "es": "Mueve al bateador cuadro a cuadro: espera, se coloca, hace gestos y batea.", "en": "Moves the batter frame by frame: waits, takes stance, gestures and swings."},
+  "fn_1_17C2AC": {"area": "match", "es": "Mueve al lanzador cuadro a cuadro: espera, recibe la seña y lanza.", "en": "Moves the pitcher frame by frame: waits, takes the sign and throws."},
+  "fn_1_17C644": {"area": "match", "es": "Mueve al cátcher cuadro a cuadro: gestos, preparación y recepción.", "en": "Moves the catcher frame by frame: gestures, getting ready and receiving."},
+  "fn_1_17CB98": {"area": "match", "es": "Elige las manos del bateador según lo que está haciendo y el lado del que batea.", "en": "Chooses the batter's hands by what they are doing and the side they bat from."},
+  "fn_1_17CFF8": {"area": "match", "es": "Elige las manos del lanzador; al lanzar, el agarre de cada tipo de lanzamiento.", "en": "Chooses the pitcher's hands; when throwing, the grip of each kind of pitch."},
+  "fn_1_17E4A8": {"area": "match", "es": "Acelera la animación del swing cuando el jugador bateó un poco antes de tiempo.", "en": "Speeds up the swing animation when the player swung a little early."},
+  "fn_1_17E5B8": {"area": "match", "es": "Salta fotogramas del swing cuando el jugador bateó un poco tarde.", "en": "Skips frames of the swing when the player swung a little late."},
+  "fn_1_17FD90": {"area": "match", "es": "Decide si el lanzador mira a un corredor antes de lanzar, y a cuál.", "en": "Decides whether the pitcher looks at a runner before throwing, and at which one."},
+  "fn_1_1809A4": {"area": "match", "es": "Coloca al cátcher a un lado, al otro o en el centro antes del lanzamiento.", "en": "Sets the catcher to one side, to the other or in the middle before the pitch."},
+  "fn_1_1801C0": {"area": "match", "es": "Elige a cuál de las diez zonas de alcance del cátcher va la bola.", "en": "Picks which of the ten zones of the catcher's reach the ball goes to."},
+  "fn_1_180BB8": {"area": "match", "es": "Lleva el guante del cátcher hacia la bola.", "en": "Takes the catcher's glove to the ball."},
+  "fn_1_181590": {"area": "match", "es": "Elige la celebración del jonrón según la entrada, el marcador y los corredores.", "en": "Picks the home run celebration by the inning, the score and the runners."}
 }

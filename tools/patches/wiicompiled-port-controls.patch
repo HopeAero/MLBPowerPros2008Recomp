@@ -712,7 +712,7 @@ new file mode 100644
 index 0000000..979ace8
 --- /dev/null
 +++ b/runtime/src/hle/mlb/button_icons.cpp
-@@ -0,0 +1,814 @@
+@@ -0,0 +1,817 @@
 +// MLB Power Pros 2008 (RL8E54): the game's button prompts with the player's controller ([ui] button_icons;
 +// include/button_icons.h has the decisions and the RE). One native on the icon chooser 0x805D4DE0
 +// (button, controller type, alt), which all the game's prompts go through (0x805D4D90 with 45 callers,
@@ -1302,7 +1302,7 @@ index 0000000..979ace8
 +    std::fprintf(stderr, "[ui] button icons: match HUD bases with %s icons\n", FamilyName(family));
 +}
 +
-+// The runner boxes shown while pitching (the runner's picture, name and the button that throws to his base).
++// The runner boxes shown while pitching and batting (the runner's picture, name and the button that throws to his base).
 +// fn_1_B9BFC (0x8062F250, reached through a pointer) gives base i its icon with fn_8001DFB8(node, pack, id),
 +// {pack, id} = table + type * 0xF0 + i * 0x50 + (fn_1_79B98(channel) ? 0x20 : 0x10), table lbl_1_data_FCE0 or
 +// lbl_1_data_F920 (by a match flag), type = fn_1_7EE24 of the defending channel (as FIELDING SHIFT). The GameCube
@@ -1335,8 +1335,11 @@ index 0000000..979ace8
 +        if (!Memory::Contains(table + kRunnerGcRow, 3 * kRunnerBaseStride)) return;
 +    const uint32_t sides = Memory::Read32(kMatchSides);
 +    if (!Memory::Contains(sides, 4)) return;
-+    const uint32_t channel = (static_cast<uint32_t>(Memory::Read8(sides + 3) ^ Memory::Read8(sides + 2)) ^ 1u) & 0xFFu;
-+    if (channel >= 4 || Call<0x805F4478u>(ctx, {channel}) != 3) return;
++    const uint32_t defender = (static_cast<uint32_t>(Memory::Read8(sides + 3) ^ Memory::Read8(sides + 2)) ^ 1u) & 0xFFu;
++    if (defender >= 4 || Call<0x805F4478u>(ctx, {defender}) != 3) return;  // the row the game reads
++    // The game asks for the defender's buttons even while the player bats: against the CPU that channel has no pad,
++    // so the icons are those of the player who has one (player 1 if nobody does: the keyboard).
++    const uint32_t channel = PadOf(defender) != Pad::None ? defender : PadOf(defender ^ 1u) != Pad::None ? defender ^ 1u : 0u;
 +    const Pad pad = PadOf(channel);
 +    const Family family = Decide(setting, pad);
 +    if (family == Family::Original) return;

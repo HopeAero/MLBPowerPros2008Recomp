@@ -39,7 +39,7 @@ new file mode 100644
 index 0000000..889e06c
 --- /dev/null
 +++ b/runtime/src/hle/mlb/two_way.cpp
-@@ -0,0 +1,1820 @@
+@@ -0,0 +1,1860 @@
 +// The two-way player rule ("Ohtani rule", MLB since 2022), behind [season] two_way_player: with the DH,
 +// a starting pitcher can also be the DH and keep batting after he leaves the mound.
 +//
@@ -675,6 +675,11 @@ index 0000000..889e06c
 +    Memory::Write8(d + kInLineup, 0);
 +    Memory::Write8(t + kPosition, kDh);
 +    Memory::Write8(t + kInLineup, 1);
++    // On a day the MLB Life manager would not start him as a hitter (0x809FE134, 0x80A3A5C4) he is marked as
++    // a pinch hitter from the 6th on (player +0x24, bits 19..21 and 22..26): he starts as the DH instead.
++    const uint8_t index = Memory::Read8(t + 1);
++    const uint32_t flags = players + index * 0x2Cu + 0x24;
++    if (LifeTwoWay(players, index) == 1) Memory::Write32(flags, Memory::Read32(flags) & ~0x1FE0u);
 +}
 +}  // namespace
 +}  // namespace two_way
@@ -1480,23 +1485,45 @@ index 0000000..889e06c
 +namespace {
 +constexpr uint32_t kDayPlanAsk = 0x80A3D22Cu;
 +constexpr uint32_t kIsHitterReturn = 0x80B06870u, kTurnAsksHitter = 0x80BAEBE8u;
-+constexpr uint32_t kStateResting = 2;
++constexpr uint32_t kStateInjured = 1, kStateResting = 2;
++// A native cannot change the plan's r28 itself: r14..r31 are restored when it returns (abi_bridge.h,
++// PpcNonvolatileGprGuard). Answered "hitter", the plan counts the team's hitters (0x80B0709C, returning to
++// 0x80A3D258) and he plays with 9 or fewer; it asks 0x80B06860 for each one (returning to 0x80B070F0), so
++// calling them all pitchers there makes it 2.
++constexpr uint32_t kCountAsksHitter = 0x80B070F0u, kPlanCountReturn = 0x80A3D258u;
++bool g_planPlays = false;  // the plan being made: he plays
 +
 +bool LifeDh() { return LifeMode() && LifeRole() != Role::Pitcher; }
 +
-+void LifePlaysRestDay(CpuContext* ctx) {
-+    if (!LifeDh()) return;
++// On the plan's question: whether a game the plan would simulate (3) is his to play.
++bool LifePlaysRestDay(CpuContext* ctx) {
++    if (!LifeDh()) return false;
++    const uint32_t plan = ctx->gpr[28];
 +    ctx->gpr[3] = LifeId();
 +    Call(ctx, 0x80B2D27Cu, InvokeDirectCpu<0x80B2D27Cu>);
 +    const uint32_t entry = ctx->gpr[3];
-+    if (!Memory::Contains(entry, 16) || Memory::Read16(entry) != LifeId()) return;
++    if (!Memory::Contains(entry, 16) || Memory::Read16(entry) != LifeId()) return false;
 +    const uint32_t word = Memory::Read32(entry + 12);
-+    if (word >> 28 != kStateResting) return;  // an injured player (1) stays out
++    if (word >> 28 == kStateInjured) return false;  // an injured player stays out
++    const bool resting = word >> 28 == kStateResting;
++    if (!resting && plan != 3) return false;  // he already plays
 +    Call(ctx, 0x80A3D6A4u, InvokeDirectCpu<0x80A3D6A4u>);
-+    if (ctx->gpr[3] != 0) return;
-+    Memory::Write32(entry + 12, word & 0x0FFFFFFFu);
-+    if (ctx->gpr[28] == 3) ctx->gpr[28] = 2;
-+    std::fprintf(stderr, "[two-way] MLB Life rest day: he plays as the DH%c", 10);
++    if (ctx->gpr[3] != 0) return false;
++    if (resting) {
++        Memory::Write32(entry + 12, word & 0x0FFFFFFFu);
++    } else {
++        // Rested, but a rotation starter (staff role 0, as the MLB pitchers have) whose turn is not today:
++        // the plan simulates his game, as his turn is always -1 here (see above). In the minors (0x80A2F928
++        // is 0) his turn is counted another way and 0x80973664's players leave him out: the game's plan stays.
++        Call(ctx, 0x80A2F928u, InvokeDirectCpu<0x80A2F928u>);
++        if (ctx->gpr[3] == 0) return false;
++    }
++    static int logged = -1;  // the plan is made many times a day
++    if (const int day = LifeDay(); day != logged) {
++        logged = day;
++        std::fprintf(stderr, "[two-way] MLB Life day %d, %s: he plays%c", day, resting ? "resting" : "out of his turn", 10);
++    }
++    return plan == 3;
 +}
 +}  // namespace
 +}  // namespace two_way
@@ -1541,7 +1568,13 @@ index 0000000..889e06c
 +        ctx->gpr[3] = pitcher;
 +        return;
 +    }
-+    if (lr == kDayPlanAsk) LifePlaysRestDay(ctx);
++    if (lr == kDayPlanAsk) {
++        g_planPlays = LifePlaysRestDay(ctx);
++        if (g_planPlays) {
++            ctx->gpr[3] = 0;  // the hitters are counted next (MLB_IsPitcherById_80B06888)
++            return;
++        }
++    }
 +    ctx->gpr[3] = Batter() ? 0 : 1;
 +}
 +PPC_NATIVE_OVERRIDE_VOID(80A2F88C, MLB_LifeIsPitcher_80A2F88C, (CpuContext* ctx), (ctx));
@@ -1555,6 +1588,13 @@ index 0000000..889e06c
 +    Call(ctx, 0x8085E988u, InvokeDirectCpu<0x8085E988u>);
 +    const bool pitcher = (ctx->gpr[3] & 0xFF) == 1;
 +    ctx->gpr[3] = pitcher;
++    // The day's plan counting the team's hitters on a day he plays (see kCountAsksHitter): 0x80B06860's
++    // return is at its frame + 20, 0x80B0709C's at its own (+ 16) + 36.
++    if (lr == kIsHitterReturn && g_planPlays && Memory::Read32(ctx->gpr[1] + 20) == kCountAsksHitter &&
++        Memory::Read32(ctx->gpr[1] + 52) == kPlanCountReturn) {
++        ctx->gpr[3] = 1;
++        return;
++    }
 +    // 0x80B06860 (is a hitter) keeps its return at its frame + 20: for 0x80BAEBB8 the two-way MLB Life
 +    // player is a hitter (no turn in the rotation; see LifePlaysRestDay).
 +    if (pitcher && lr == kIsHitterReturn && id == LifeId() && Memory::Read32(ctx->gpr[1] + 20) == kTurnAsksHitter &&

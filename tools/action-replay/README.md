@@ -11,6 +11,13 @@ which `tools/patches/wiicompiled-action-replay.patch` creates.
 2. Run `python -I tools/action-replay/build_catalog.py --patch tools/patches/wiicompiled-action-replay.patch`
 3. Re-apply the patch and rebuild.
 
+## Original values (to undo a code)
+
+`python -I tools/action-replay/find_originals.py` reads the game's own value of every address the codes write and
+makes `ar_originals.csv` (opens in Excel) and `ar_revert_codes.txt` in `local/ar-codes/`, from the disc in
+`local/disc`. The Windows Setup and `tools/linux/build.sh` make them too, in the install's `AR Codes` folder. They hold
+words of the game's program: never commit or publish them (`tools/check_no_game_data.py` refuses them).
+
 ## How the sheet becomes the window
 
 - Column 1 (**Category**) is the first screen. Categories show in sheet order.

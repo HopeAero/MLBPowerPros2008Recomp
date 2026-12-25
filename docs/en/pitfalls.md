@@ -4,6 +4,9 @@
 
 Silent or misleading failures of the working environment, one dated line per pitfall. The handoff for each piece of work is in [../traspaso.md](../traspaso.md) (Spanish only).
 
+- **2026-12-23 · With MSAA, every interpolated GX shader variable must be `centroid`:** at the pixel centre, outside the
+  triangle, an alpha of 0 drops just below 0 and `tev_overflow_vec4f` turns it into 255 (as the console does): specks
+  and dashes along mesh seams. They are not cracks in the model: at x4 without MSAA they do not appear.
 - **2026-12-11 · Removing a native also needs `emit-build-shards`:** like a new address, one that stops being native
   makes the start fail with "Generated indirect dispatch profile 'base' omits translated winner 0x…". Run
   `emit-build-shards` (or the translate script) before building.
@@ -31,4 +34,7 @@ Silent or misleading failures of the working environment, one dated line per pit
 - **2026-12-13 · A native for a function the generated code calls directly does not run:** `0x80B6F00C` (Season match setup) registered with `REGISTER_NATIVE_FUNCTION_AS` never ran: its callers call it without going through the native table. Before hooking a function, check with a log line that the native runs; if not, hook a function that does go through the table (here `GetStadiumFiles`, `0x80C7AF48`, already replaced).
 - **2026-12-13 · Loading a picture into an already built node again stops it drawing:** calling `0x8001DFB8` (load a SURF into a picture node) on a row the screen already loaded makes the row disappear, even with correct descriptors (even the game's own SURF). New HOME STADIUM rows are built from scratch, one load per node.
 - **2026-12-13 · Probe presses in lists:** in HOME STADIUM (and other repeating lists) a 60 ms press moves the cursor two cells; `hold:down:40` moves one.
+- **2026-12-23 · A NuGet security advisory can break the translator overnight:** `TreatWarningsAsErrors` turned `NU1903`
+  into an error, and the payload and every new Linux install stopped building. Package advisories now only warn
+  (`wiicompiled-translator-yamldotnet`); when one shows up, update the package and compare the translator's output.
 - **2026-12-25 · WebGPU only has 1 and 4 MSAA samples:** v0.2.0 offered 2x and 8x. Aurora's release builds turn on `skip_validation`, so Dawn does not refuse them: on Vulkan `VulkanSampleCount` ends in `DAWN_UNREACHABLE` and the game aborts at **every** start, before the launcher (the generic "called abort" box, no reason in the log); on D3D12 and D3D11 they happened to start on an RTX 4050. The latest Dawn is the same. Fix: `wiicompiled-msaa-levels`. To see what Dawn thinks of something odd without rebuilding: `AURORA_DAWN_DISABLE_TOGGLES=skip_validation`.

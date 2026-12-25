@@ -2,6 +2,8 @@
 
 *Versión en español: [README.es.md](README.es.md)*
 
+<a href="https://recomplauncher.com/game/mlbpowerpros2008recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 A **static recompilation** of *MLB Power Pros 2008* (Wii, USA, `RL8E54`) into a native Windows x64 and Linux x86_64 program, built on the translator and runtime of [Wiicompiled](https://github.com/patchzyy/Wiicompiled), with its own launcher, mods and tools to edit textures, rosters and stadiums.
 
 **It is not an emulator:** there is no CPU interpreter and no JIT. The game's PowerPC code (`main.dol` and `ovl_main.rel`) is translated to C++ ahead of time and compiled for the PC; what the console provided (operating system, graphics, audio, disc, NAND memory, controllers) is re-implemented by the runtime.
@@ -47,7 +49,7 @@ A **static recompilation** of *MLB Power Pros 2008* (Wii, USA, `RL8E54`) into a 
 
 Requirements: Windows 10/11 64-bit, a GPU with Direct3D 12 or Vulkan, your copy of *MLB Power Pros 2008* for Wii (USA, `RL8E54`) and about 5 GB free (1 GB for the Setup; the installed game takes 1.5 GB, plus about 2 GB from v0.1.8 on so it can update itself from the launcher).
 
-1. Download `MLB-Power-Pros-2008-Setup-v0.1.6.zip` from [Releases](https://github.com/HopeAero/MLBPowerPros2008Recomp/releases) (latest: `v0.1.6` beta) and unzip it into a folder of yours (not Program Files).
+1. Download `MLB-Power-Pros-2008-Setup-vX.Y.Z.zip` from the [latest release](https://github.com/HopeAero/MLBPowerPros2008Recomp/releases/latest) and unzip it into a folder of yours (not Program Files).
 2. Open `MLBPowerPros2008-Setup.exe`, press **CHOOSE DISC** and pick your copy (ISO, NKit, RVZ, WBFS, WIA, GCZ or CISO).
 3. Press **INSTALL**. The Setup checks that it is a clean `RL8E54` dump, extracts it, translates the code and compiles it on your PC.
 4. Press **PLAY** or use the desktop shortcut. The launcher opens before each session: graphics API, display, resolution, audio, controls, mods and tools.
