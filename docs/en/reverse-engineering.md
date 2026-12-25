@@ -1072,7 +1072,7 @@ Scene changes, factories and the screen framework in detail: "Screen framework a
 | 1, 2 | boot and strap screens (phases 5 and 6 wait for a button press) |
 | 3 | opening video (`+0x48 = 3` closes it cleanly) |
 | 4 | title screen ("Press +"; with no input it starts the CPU vs. CPU demo) |
-| 409 | the field: match in play |
+| 409 | the field: match in play in Exhibition; 411 Season, 412 League, 413 MLB Life, 415 Success (the manager, `0x8064F1E0`, loads the field of 409..413 and 415 in one branch, by mode `config+0xD`) |
 | 419 | pre-boot scene (it appears in the logs before 1) |
 
 **Setting up a match from code** (as the benchmark does: Yankees against Colorado at Coors Field, CPU vs. CPU):
@@ -1427,6 +1427,15 @@ Found on 18 October 2026 for the stadium preview (`runtime/src/hle/mlb/game_came
 - **Bits:** Wii Remote A = `0x800`; Nunchuk C = `0x4000`, Z = `0x2000`; GC A = `0x100`, A+Start = `0x1100`.
 
 Sources: `wiicompiled-mlb-pad-stick-range.patch`, `config/wiicompiled/rl8e54-data.csv`, `docs/en/wiicompiled-feasibility.md`.
+
+### Buttons in a match (2026-12-25)
+
+From decompiled code (`0x80CA3C1C`, `0x80962EBC` at 100%) and the assembly of `0x80CBDF88`, `0x80885074` and `0x8088540C`; GameCube controller buttons:
+
+- **Defence, throw to a base** (`0x8088540C`, `field+0x294`): X 1st, Y 2nd, B 3rd, A home. With `common+0x6C1` set, A plus a direction.
+- **Pickoff** (`0x80CBDF88` builds the signals `big+0x377F8`: `0x100` / `0x200` / `0x400` = 1st / 2nd / 3rd; `0x807D5EBC` picks the base if there is a runner): X, Y and B. With the pitcher's other setting, B plus a direction.
+- **Runners with the ball in play** (`0x80885074` -> `field+0x288`): Y all advance (`0x80962EBC`), X all go back (`0x80962F90`), B plus a direction sends one, A plus a direction brings one back.
+- **Bases by position:** the runtime swaps B and X on modern pads in a match, in the scene of every mode (409, 411, 412, 413, 415; up to v0.2.0 only 409).
 
 ## 12. Save data, NAND, SYSCONF and ES
 

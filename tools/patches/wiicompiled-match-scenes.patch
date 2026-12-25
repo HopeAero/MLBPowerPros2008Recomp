@@ -1,0 +1,111 @@
+diff --git a/runtime/include/match_scene.h b/runtime/include/match_scene.h
+new file mode 100644
+index 0000000..66b5a8c
+--- /dev/null
++++ b/runtime/include/match_scene.h
+@@ -0,0 +1,14 @@
++#pragma once
++// Which scenes are a match on the field. Each mode opens its own: 409 Exhibition, 411 Season, 412 League,
++// 413 MLB Life, 415 Success. The scene manager (0x8064F1E0, fn_1_D9B8C) loads the field for 409..413 and 415
++// in one branch, by mode, and those six ids have no factory in its table (lbl_1_data_14D68).
++#include <cstdint>
++
++namespace match_scene {
++
++constexpr bool IsField(std::uint32_t scene) { return (scene >= 409 && scene <= 413) || scene == 415; }
++
++// Whether the game is in one of them now (button_icons.cpp; false in a build of another game).
++bool Now();
++
++}  // namespace match_scene
+diff --git a/runtime/src/hle/mlb/button_icons.cpp b/runtime/src/hle/mlb/button_icons.cpp
+index 4a1e444..1f8b098 100644
+--- a/runtime/src/hle/mlb/button_icons.cpp
++++ b/runtime/src/hle/mlb/button_icons.cpp
+@@ -33,6 +33,7 @@
+ #include "aurora_events.h"
+ #include "gx_guest_write.h"
+ #include "input_bindings.h"
++#include "match_scene.h"
+ #include "memory.h"
+ #include "port_letters.h"
+ #include "port_settings.h"
+@@ -96,13 +97,13 @@ Pad PadOf(uint32_t port) {
+ 
+ // ------------------------------------------------------------------ bases by position in a match
+ 
+-// The match scene: the scene manager [0x81033268] (vtable 0x80D4EB88) has the scene id at +0x408, 409 in a match
+-// (as port_settings_layer.cpp's InMatch; docs/ingenieria-inversa.md section 8).
++// The scene manager [0x81033268] (vtable 0x80D4EB88) has the scene id at +0x408 (docs/ingenieria-inversa.md
++// section 8); match_scene.h says which are a match, in every mode.
+ bool MatchSceneNow() {
+-    constexpr uint32_t kSceneManager = 0x81033268u, kVtable = 0x80D4EB88u, kSceneNow = 0x408, kMatchScene = 409;
++    constexpr uint32_t kSceneManager = 0x81033268u, kVtable = 0x80D4EB88u, kSceneNow = 0x408;
+     const uint32_t manager = Memory::Read32(kSceneManager);
+     return manager != 0 && Memory::Contains(manager, kSceneNow + 4) && Memory::Read32(manager) == kVtable &&
+-           Memory::Read32(manager + kSceneNow) == kMatchScene;
++           match_scene::IsField(Memory::Read32(manager + kSceneNow));
+ }
+ 
+ // Whether this port's B and X are swapped now (aurora's dolphin/pad_combo.hpp SwapFacesNow): a modern SDL pad with
+@@ -706,6 +707,8 @@ uint32_t ReserveGuestMemory(uint32_t low, uint32_t high) {
+ 
+ }  // namespace button_icons
+ 
++bool match_scene::Now() { return button_icons::MatchSceneNow(); }
++
+ #if defined(WIICOMPILED_GAME_RL8E54)
+ // PADRead (hle/input/pad.cpp), after the bindings and expressions: in a match, the ports whose B and X go by
+ // position get the two bits exchanged (button_icons::FacesSwapped).
+diff --git a/runtime/src/port_settings_layer.cpp b/runtime/src/port_settings_layer.cpp
+index 62e6c4c..26f34b1 100644
+--- a/runtime/src/port_settings_layer.cpp
++++ b/runtime/src/port_settings_layer.cpp
+@@ -8,6 +8,7 @@
+ #include "button_icons.h"
+ #include "controller_button_names.h"
+ #include "launcher_controls.h"
++#include "match_scene.h"
+ #include "port_settings_logic.h"
+ #include "power_pros_ui.h"
+ #include "runtime_config.h"
+@@ -72,14 +73,9 @@ bool AnyInputHeld() {
+     return false;
+ }
+ 
+-// The match scene: the scene manager [0x81033268] (vtable 0x80D4EB88) has the current scene id at +0x408,
+-// 409 for a match (docs/ingenieria-inversa.md section 8; arrange_marks.cpp and match_benchmark.cpp use it).
+ bool InMatch() {
+ #if defined(WIICOMPILED_GAME_RL8E54)
+-    constexpr uint32_t kSceneManager = 0x81033268u, kVtable = 0x80D4EB88u, kSceneNow = 0x408, kMatchScene = 409;
+-    const uint32_t manager = Memory::Read32(kSceneManager);
+-    return manager != 0 && Memory::Contains(manager, kSceneNow + 4) && Memory::Read32(manager) == kVtable &&
+-           Memory::Read32(manager + kSceneNow) == kMatchScene;
++    return match_scene::Now();
+ #else
+     return false;
+ #endif
+diff --git a/runtime/tests/port_settings_tests.cpp b/runtime/tests/port_settings_tests.cpp
+index be4f0a8..9b48569 100644
+--- a/runtime/tests/port_settings_tests.cpp
++++ b/runtime/tests/port_settings_tests.cpp
+@@ -1,6 +1,7 @@
+ // PORT SETTINGS: when each launcher option takes effect, and the in-game screen's pure decisions.
+ #include "port_settings_logic.h"
+ #include "button_icons.h"
++#include "match_scene.h"
+ #include "port_letters.h"
+ #include "controls_visual.h"
+ #include "../../aurora-main/include/dolphin/pad_combo.hpp"
+@@ -460,6 +461,11 @@ int main() {
+         Check(ComboButton(-1, kSdlLeftShoulder, 26, stock, std::size(stock)) == -1, "a button on its own is not a combination");
+         Check(ComboButton(kSdlRightX, 26, 26, stock, std::size(stock)) == -1, "only real SDL buttons");
+     }
++    {
++        // A match in every mode (v0.2.0 knew only Exhibition's 409: B and X did not swap in the others).
++        for (std::uint32_t scene : {409u, 411u, 412u, 413u, 415u}) Check(match_scene::IsField(scene), "a mode's match is a match");
++        for (std::uint32_t scene : {0u, 3u, 5u, 28u, 408u, 414u, 416u, 417u}) Check(!match_scene::IsField(scene), "a menu is not a match");
++    }
+     {
+         // Bases by position in a match (aurora's dolphin/pad_combo.hpp): the context decision.
+         using namespace aurora::pad;

@@ -1083,7 +1083,7 @@ Detalle del cambio de escena, las fábricas y el framework de pantallas: «Frame
 | 1, 2 | pantallas de arranque y correa (fases 5 y 6 esperan una pulsación) |
 | 3 | vídeo de apertura (`+0x48 = 3` lo cierra limpiamente) |
 | 4 | pantalla de título ("Press +"; sin pulsar nada arranca la demo CPU contra CPU) |
-| 409 | el campo: partido en juego |
+| 409 | el campo: partido en juego en Exhibición; 411 Temporada, 412 Liga, 413 MLB Life, 415 Success (el gestor, `0x8064F1E0`, carga el campo de 409..413 y 415 en la misma rama, según el modo `config+0xD`) |
 | 419 | escena previa al arranque (aparece en los registros antes de la 1) |
 
 **Preparar un partido desde código** (como hace el benchmark: Yankees contra Colorado en Coors Field, CPU contra CPU):
@@ -1572,13 +1572,21 @@ Investigación en `local/analysis/button-prompts/informe.md`; implementación en
   Los mismos recuadros salen al batear, y la función sigue preguntando por el canal que defiende (23 de diciembre de
   2026): contra la CPU ese canal no tiene mando, así que el nativo usa los iconos del jugador que sí tiene uno.
 
+### Botones en el partido (25 de diciembre de 2026)
+
+Del código decompilado (`0x80CA3C1C`, `0x80962EBC` al 100 %) y del ensamblador de `0x80CBDF88`, `0x80885074` y `0x8088540C`; botones del mando de GameCube:
+
+- **Defensa, tiro a la base** (`0x8088540C`, `campo+0x294`): X 1.ª, Y 2.ª, B 3.ª, A home. Con `common+0x6C1` activo, A más una dirección.
+- **Pickoff** (`0x80CBDF88` arma las señales `big+0x377F8`: `0x100` / `0x200` / `0x400` = 1.ª / 2.ª / 3.ª; `0x807D5EBC` elige la base si hay corredor): X, Y y B. En el otro ajuste del lanzador, B más una dirección.
+- **Corredores con la bola en juego** (`0x80885074` → `campo+0x288`): Y todos avanzan (`0x80962EBC`), X todos vuelven (`0x80962F90`), B más una dirección avanza uno, A más una dirección vuelve uno.
+
 ### Bases por posición y dibujos de mando (15 de diciembre de 2026)
 
 - **Botones frontales y bases.** En el partido el juego lee los botones de GameCube por su sitio: X (derecha) tira a
   primera, B (izquierda) a tercera, Y (arriba) a segunda. Los mandos modernos de aurora llevan B en el botón este y X
   en el oeste (Círculo = B, Cuadrado = X), así que con un mando de PlayStation primera y tercera salían cambiadas.
   El runtime cambia B y X en `PADRead` solo en la escena del partido (gestor de escenas `[0x81033268]`, vtable
-  `0x80D4EB88`, escena actual en `+0x408` = 409) y solo con la asignación de B y X por defecto; en los menús Círculo
+  `0x80D4EB88`, escena actual en `+0x408` = 409, 411, 412, 413 o 415 según el modo; hasta la v0.2.0 solo 409) y solo con la asignación de B y X por defecto; en los menús Círculo
   sigue siendo B (volver). Las pantallas de cambios (DEFENSIVE, etc.) son otra escena: usan la disposición de menús.
 - **Panel FIELDING SHIFT.** `fn_1_96F60` (`0x8060C5B4`) arma el panel de ayuda del cambio defensivo al cargar el
   partido: canal del que defiende = `(sides[3] ^ sides[2]) ^ 1`, con `sides = *0x8103D118` (`lbl_1_bss_12058`), y

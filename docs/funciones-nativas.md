@@ -318,11 +318,11 @@ the game's button prompts with the player's controller ([ui] button_icons; inclu
 
 | Dirección | Decomp | % | Nativa | Línea | Qué hace (comentario del código) |
 |---|---|---|---|---|---|
-| `0x805D4DE0` | `fn_1_5F78C` |  | `MLB_ButtonIcon_805D4DE0` | 746 | 0x805D4DE0 (fn_1_5F78C): r3 logical button 0..22, r4 the channel's controller type (3 GameCube, 2 Classic, 1 Wii Remote + Nunchuk, 0 Wii Remote alone), r5 alt; returns fn_8001D980(0x1F, SURF). |
-| `0x80608B40` | `fn_1_934EC` |  | `MLB_MatchHud_80608B40` | 799 |  |
-| `0x8060C5B4` | `fn_1_96F60` |  | `MLB_FieldingShift_8060C5B4` | 782 | 0x8060C5B4 (fn_1_96F60): builds the FIELDING SHIFT help of a match (r3). Only this panel uses the GameCube panel's SURF: it stays on our picture until the next build. |
-| `0x8062F250` | `fn_1_B9BFC` |  | `MLB_RunnerBoxes_8062F250` | 816 |  |
-| `0x80828DAC` | `fn_1_2B3758` |  | `MLB_ControllerNotice_80828DAC` | 769 | 0x80828DAC (fn_1_2B3758): builds a controller panel (r3): the "controller detected" notice and the pause menu's CONTROLLER screen (both show the picture). Its sprite set takes the picture while it is built (checked: restored right after, the CONTROLLER screen still shows ours), so the SURF is the game's again afterwards. |
+| `0x805D4DE0` | `fn_1_5F78C` |  | `MLB_ButtonIcon_805D4DE0` | 749 | 0x805D4DE0 (fn_1_5F78C): r3 logical button 0..22, r4 the channel's controller type (3 GameCube, 2 Classic, 1 Wii Remote + Nunchuk, 0 Wii Remote alone), r5 alt; returns fn_8001D980(0x1F, SURF). |
+| `0x80608B40` | `fn_1_934EC` |  | `MLB_MatchHud_80608B40` | 802 |  |
+| `0x8060C5B4` | `fn_1_96F60` |  | `MLB_FieldingShift_8060C5B4` | 785 | 0x8060C5B4 (fn_1_96F60): builds the FIELDING SHIFT help of a match (r3). Only this panel uses the GameCube panel's SURF: it stays on our picture until the next build. |
+| `0x8062F250` | `fn_1_B9BFC` |  | `MLB_RunnerBoxes_8062F250` | 819 |  |
+| `0x80828DAC` | `fn_1_2B3758` |  | `MLB_ControllerNotice_80828DAC` | 772 | 0x80828DAC (fn_1_2B3758): builds a controller panel (r3): the "controller detected" notice and the pause menu's CONTROLLER screen (both show the picture). Its sprite set takes the picture while it is built (checked: restored right after, the CONTROLLER screen still shows ours), so the SURF is the game's again afterwards. |
 
 ### `hle/mlb/callnames_natives.cpp` (15)
 

@@ -1,6 +1,7 @@
 {
   "updated": "2026-12-21",
   "items": [
+    {"state": "doing", "title": {"es": "Arreglo: primera y tercera cambiadas en Temporada, Liga, MLB Life y Success", "en": "Fix: 1st and 3rd base swapped in Season, League, MLB Life and Success"}, "detail": {"es": "Los botones por posición solo funcionaban en Exhibición. Ahora, en todos los modos, el botón derecho tira a primera (también en los pickoffs) y hace volver a los corredores.", "en": "Buttons by position only worked in Exhibition. Now, in every mode, the right button throws to 1st base (pickoffs too) and sends the runners back."}},
     {"state": "doing", "title": {"es": "Arreglo: el juego no abría con antialiasing 2x u 8x", "en": "Fix: the game did not open with 2x or 8x antialiasing"}, "detail": {"es": "Con Vulkan, esos dos niveles cerraban el juego en cada arranque. Quedan No y 4x, y quien tenía 2x u 8x pasa solo a 4x.", "en": "With Vulkan, those two levels closed the game at every start. The choices are now Off and 4x, and 2x or 8x become 4x on their own."}},
     {"state": "planned", "size": "short", "title": {"es": "El pitcher batea en modo Success", "en": "Pitcher bats in Success mode"}},
     {"state": "planned", "size": "short", "title": {"es": "Elegir eventos al azar más fácil en Success", "en": "Easier random event pick in Success"}},
