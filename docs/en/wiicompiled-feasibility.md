@@ -787,7 +787,7 @@ Patch `wiicompiled-graphics-options` (aurora and runtime). VIDEO tab of the laun
 
 ## Generated mipmaps and antialiasing (18 October 2026)
 
-Patch `wiicompiled-auto-mipmaps` (aurora and runtime). Launcher VIDEO tab (page 2): **MIPMAPS** (Yes by default) and **ANTIALIASING** (No, MSAA 2x, 4x, 8x). Mipmaps also in F10.
+Patch `wiicompiled-auto-mipmaps` (aurora and runtime). Launcher VIDEO tab (page 2): **MIPMAPS** (Yes by default) and **ANTIALIASING** (No, MSAA 4x; up to v0.2.0 also 2x and 8x, which WebGPU does not have: see [pitfalls.md](pitfalls.md), 2026-12-25). Mipmaps also in F10.
 
 - **Problem:** stadium textures ship without mipmaps. The 47 packs hold 8,135 CI4, 3,130 CI8, 77 RGBA8 and 33 RGB5A3 textures, all single-level. From afar each screen pixel picks a lone texel: crowd and signs look noisy and shimmer when the camera moves. Forced anisotropy did not act on them either: aurora turns it off when sampling uses no mipmaps.
 - **Fix:** when aurora creates a static RGBA texture without mipmaps (palette textures too, which aurora already converts to RGBA on the CPU), it builds the full chain (`lib/gfx/auto_mips.hpp`) and samples it trilinearly if the game asked for `GX_LINEAR`; `GX_NEAR` stays unfiltered.

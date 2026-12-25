@@ -1,0 +1,131 @@
+diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
+index 80cf614..428a599 100644
+--- a/runtime/include/runtime_config.h
++++ b/runtime/include/runtime_config.h
+@@ -357,7 +357,7 @@ inline void EnsureConfigFile() {
+               "texture_filtering = 0\n"
+               "# Build mipmaps for textures the game ships without them: cleaner at a distance.\n"
+               "auto_mipmaps = true\n"
+-              "# Multisample antialiasing: 1 (off), 2, 4 or 8. Applies at the next start.\n"
++              "# Multisample antialiasing: 1 (off) or 4. Applies at the next start.\n"
+               "msaa = 1\n"
+               "resolution_multiplier = 1.0\n"
+               "frame_interpolation_fps = 0\n"
+@@ -496,9 +496,13 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+         config.textureFiltering = *value;
+     }
+     config.autoMipmaps = FindConfigValue<bool>(document, "video", "auto_mipmaps");
++    // 2 and 8 were offered up to v0.2.0 (see kMsaaSamples): whoever saved one gets 4 and the game starts.
+     if (auto value = FindConfigUint(document, "video", "msaa");
+         value && (*value == 1 || *value == 2 || *value == 4 || *value == 8)) {
+-        config.msaa = *value;
++        config.msaa = *value == 1 ? 1u : 4u;
++        if (*value != *config.msaa) {
++            std::cerr << "[runtime] video.msaa=" << *value << " is not supported by the renderer; using 4" << std::endl;
++        }
+     }
+     if (auto value = FindConfigUint(document, "season", "max_seasons");
+         value && (*value == 10 || *value == 20 || *value == 0)) {
+@@ -1241,6 +1245,11 @@ inline bool SetRetireAge(uint32_t value) {
+     return WriteSetting("season", "retire_age", std::to_string(value));
+ }
+ 
++// The antialiasing levels there are: WebGPU only has 1 and 4 samples, on any GPU and graphics API. Aurora
++// turns Dawn's validation off in release builds, so 2 or 8 are not refused: Vulkan aborts at every start
++// and D3D works or not depending on the driver.
++inline constexpr std::array<uint32_t, 2> kMsaaSamples{1, 4};
++
+ inline uint32_t Msaa(uint32_t fallback = 1) {
+     return Get().msaa.value_or(fallback);
+ }
+@@ -1511,6 +1520,9 @@ inline void LogLoadedConfig() {
+             if (config.graphicsApi) {
+                 std::cout << " graphics_api=" << *config.graphicsApi;
+             }
++            if (config.msaa) {
++                std::cout << " msaa=" << *config.msaa;
++            }
+             if (config.frameInterpolationFps) {
+                 std::cout << " frame_interpolation_fps=" << *config.frameInterpolationFps;
+             }
+diff --git a/runtime/src/hle/mlb/options_port.cpp b/runtime/src/hle/mlb/options_port.cpp
+index 6a22e94..8e0e32e 100644
+--- a/runtime/src/hle/mlb/options_port.cpp
++++ b/runtime/src/hle/mlb/options_port.cpp
+@@ -214,7 +214,6 @@ constexpr std::array<Api, 6> kApis{{{BACKEND_AUTO, "auto", "Auto"},
+                                     {BACKEND_METAL, "metal", "Metal"},
+                                     {BACKEND_OPENGLES, "opengles", "GLES"}}};
+ constexpr std::array<const char*, 3> kDisplayModes{"windowed", "borderless", "exclusive"};
+-constexpr std::array<uint32_t, 4> kMsaa{1, 2, 4, 8};
+ constexpr std::array<const char*, 3> kShadowModes{"full", "simple", "off"};
+ constexpr std::array<const char*, 3> kCrowdLevels{"full", "less", "off"};
+ constexpr std::array<uint32_t, 5> kFieldingFovs{100, 90, 80, 70, 60};
+@@ -308,8 +307,8 @@ std::vector<Row> VideoRows() {
+     rows.push_back(OnOff("Mipmaps", "Smaller copies of the textures the game lacks,\nso far stands and signs stop shimmering.",
+                          [] { return RuntimeConfigFile::AutoMipmaps(true); }, [](bool v) { RuntimeConfigFile::SetAutoMipmaps(v); },
+                          "video.auto_mipmaps"));
+-    rows.push_back(Listed<uint32_t, 4>("Antialiasing", "Smooths jagged edges, MSAA.\nApplies when the game starts again.",
+-                                       {"Off", "2x", "4x", "8x"}, kMsaa, RuntimeConfigFile::Msaa(1), "?",
++    rows.push_back(Listed<uint32_t, 2>("Antialiasing", "Smooths jagged edges, MSAA.\nApplies when the game starts again.",
++                                       {"Off", "4x"}, RuntimeConfigFile::kMsaaSamples, RuntimeConfigFile::Msaa(1), "?",
+                                        [](uint32_t v) { RuntimeConfigFile::SetMsaa(v); }, "video.msaa"));
+     rows.push_back(OnOff("Force 16:9", "Draws the game in widescreen\neven if the console is set to 4/3.",
+                          [] { return RuntimeConfigFile::ForceAspect169Enabled(); },
+diff --git a/runtime/src/launcher.cpp b/runtime/src/launcher.cpp
+index 76415a4..426f9b9 100644
+--- a/runtime/src/launcher.cpp
++++ b/runtime/src/launcher.cpp
+@@ -87,7 +87,7 @@ constexpr std::array<const char*, 3> kDisplayModes{"windowed", "borderless", "ex
+ // The lists the PORT SETTINGS layer shares (port_settings_logic.h).
+ constexpr const auto& kResolutions = port_settings::kResolutionSteps;     // RESOLUCIÓN INTERNA choices
+ constexpr const auto& kFilteringLevels = port_settings::kFilteringSteps;  // FILTRADO DE TEXTURAS choices
+-constexpr std::array<uint32_t, 4> kMsaaSamples{1, 2, 4, 8};              // ANTIALIASING choices (aurora msaa)
++using RuntimeConfigFile::kMsaaSamples;                                   // ANTIALIASING choices (aurora msaa)
+ constexpr const auto& kInterpolationFps = port_settings::kInterpolationSteps;  // INTERPOLACIÓN choices
+ 
+ bool AutomatedRun() {
+@@ -1431,7 +1431,7 @@ SettingsModel::SettingsModel(bool inGameScreen) : inGame(inGameScreen) {
+                    "MSAA 4x casi duplica el trabajo de la GPU; con una resolución interna alta se nota menos.",
+                    "Smooths jagged edges: railings, field lines, the bat. MSAA 4x nearly doubles the GPU's work; "
+                    "with a high internal resolution it matters less."),
+-                {"No", "MSAA 2x", "MSAA 4x", "MSAA 8x"}};
++                {"No", "MSAA 4x"}};
+     for (size_t i = 0; i < kMsaaSamples.size(); ++i) {
+         if (kMsaaSamples[i] == RuntimeConfigFile::Msaa(1)) msaa.value = static_cast<int>(i);
+     }
+diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
+index 7269747..5207cb6 100644
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -1257,7 +1257,8 @@ void AbortSignalHandler(int signum) {
+         std::_Exit(EXIT_FAILURE);
+     }
+ 
+-    WriteFatalLogImpl("sigabrt");
++    // Where abort() was called from: a fault inside Dawn or a driver leaves no other trace in the logs.
++    WriteFatalLogImpl("sigabrt", FormatHostStackTrace(1));
+ 
+     std::fflush(stderr);
+     std::fflush(stdout);
+diff --git a/runtime/tests/runtime_config_tests.cpp b/runtime/tests/runtime_config_tests.cpp
+index 20afd17..69d1f48 100644
+--- a/runtime/tests/runtime_config_tests.cpp
++++ b/runtime/tests/runtime_config_tests.cpp
+@@ -14,6 +14,17 @@ bool Require(bool value, const char* message) {
+ } // namespace
+ 
+ int main() {
++    {
++        // [video] msaa: WebGPU only has 1 and 4 samples. A 2 or an 8 saved by v0.2.0 or older starts with 4.
++        const std::pair<const char*, std::optional<uint32_t>> cases[] = {
++            {"1", 1u}, {"4", 4u}, {"2", 4u}, {"8", 4u}, {"0", std::nullopt}, {"3", std::nullopt}, {"16", std::nullopt}};
++        for (const auto& [value, expected] : cases) {
++            std::istringstream input(std::string("[video]\nmsaa = ") + value + "\n");
++            if (!Require(RuntimeConfigFile::ParseConfig(input, "msaa.toml").msaa == expected, "msaa must be 1 or 4")) return 1;
++        }
++        for (uint32_t samples : RuntimeConfigFile::kMsaaSamples)
++            if (!Require(samples == 1 || samples == 4, "the settings offer an antialiasing level WebGPU does not have")) return 1;
++    }
+     {
+         // PORT SETTINGS' first-time hint: shown once, then [ui] settings_hint_shown = true.
+         std::istringstream shown("[ui]\nsettings_hint_shown = true\n");
